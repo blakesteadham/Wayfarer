@@ -1,0 +1,21 @@
+## Interface: 16001
+## Title: Wayfarer
+## Notes: A natural-pace leveling guide with an arrow, auto quest accept and a minimal map line. Standalone.
+## Author: Blake
+## Version: 0.13.5
+## SavedVariables: WayfarerDB
+
+Core.lua
+Data\Quests.lua
+Nav.lua
+Auto.lua
+UI.lua
+Options.lua
+Dungeon.lua
+Dungeons\Maraudon.lua
+Guides\Alliance_Dwarf_01.lua
+Guides\Alliance_Dwarf_02.lua
+Guides\Alliance_Dwarf_03.lua
+Guides\Blak_47.lua
+Guides\Gen_Alliance.lua
+Guides\Gen_Horde.lua

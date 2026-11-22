@@ -1,0 +1,178 @@
+-- Wayfarer: auto accept / turn in, and the quest location recorder.
+-- Hold Shift while talking to an NPC to bypass automation.
+local _, WF = ...
+local try = WF.try
+
+local function active()
+    return WF.db and WF.db.auto and not IsShiftKeyDown()
+end
+
+local f = CreateFrame("Frame")
+f:RegisterEvent("GOSSIP_SHOW")
+f:RegisterEvent("QUEST_GREETING")
+f:RegisterEvent("QUEST_DETAIL")
+f:RegisterEvent("QUEST_PROGRESS")
+f:RegisterEvent("QUEST_COMPLETE")
+
+-- Loop guard. An NPC can list a quest as "complete" that it cannot actually
+-- take (one you were given here but hand in elsewhere). Auto-selecting it
+-- just closes the window, every time, and hides the NPC's other options
+-- such as training. So each quest is auto-selected at most once: if it is
+-- still in your log (or still not accepted) afterwards, it is left alone
+-- and the NPC's normal window opens.
+local triedTurnIn, triedAccept = {}, {}
+
+local function note(msg)
+    if WF.trace then WF.trace(msg) end
+end
+
+local function inLog(id)
+    return id and C_QuestLog.GetLogIndexForQuestID(id) ~= nil
+end
+
+local function gossip()
+    if not C_GossipInfo then return end
+    local act = try(C_GossipInfo.GetActiveQuests)
+    if act then
+        for _, q in ipairs(act) do
+            local id = q.questID
+            if q.isComplete and id then
+                if not inLog(id) then
+                    note("  skip active " .. id .. " (not in your log)")
+                elseif triedTurnIn[id] then
+                    note("  skip active " .. id .. " (already tried here, still in log)")
+                elseif WF:TurnInElsewhere(id) then
+                    note("  skip active " .. id .. " (guide says it is handed in elsewhere)")
+                else
+                    triedTurnIn[id] = true
+                    note("  select active " .. id)
+                    C_GossipInfo.SelectActiveQuest(id)
+                    return
+                end
+            end
+        end
+    end
+    local avail = try(C_GossipInfo.GetAvailableQuests)
+    if avail then
+        for _, q in ipairs(avail) do
+            local id = q.questID
+            if id and not q.isTrivial and not q.repeatable then
+                if WF:Elsewhere(id, "accept") then
+                    note("  skip available " .. id .. " (guide says it is picked up elsewhere)")
+                elseif triedAccept[id] and not inLog(id) then
+                    note("  skip available " .. id .. " (already tried, not accepted)")
+                else
+                    triedAccept[id] = true
+                    note("  select available " .. id)
+                    C_GossipInfo.SelectAvailableQuest(id)
+                    return
+                end
+            end
+        end
+    end
+end
+
+local function greeting()
+    for i = 1, (GetNumActiveQuests and GetNumActiveQuests() or 0) do
+        local title, complete = GetActiveTitle(i)
+        if complete and title and not triedTurnIn[title] then
+            triedTurnIn[title] = true
+            SelectActiveQuest(i)
+            return
+        end
+    end
+    for i = 1, (GetNumAvailableQuests and GetNumAvailableQuests() or 0) do
+        local trivial, _, repeatable = try(GetAvailableQuestInfo, i)
+        local title = GetAvailableTitle and GetAvailableTitle(i) or i
+        if not trivial and not repeatable and not triedAccept[title] then
+            triedAccept[title] = true
+            SelectAvailableQuest(i)
+            return
+        end
+    end
+end
+
+-- Trace of what the automation saw and did, saved for troubleshooting.
+local function trace(msg)
+    local db = WF.db
+    if not db then return end
+    db.trace = db.trace or {}
+    if #db.trace >= 80 then table.remove(db.trace, 1) end
+    db.trace[#db.trace + 1] = date("%H:%M:%S") .. " " .. msg
+end
+WF.trace = trace
+
+pcall(f.RegisterEvent, f, "ADDON_ACTION_BLOCKED")
+pcall(f.RegisterEvent, f, "ADDON_ACTION_FORBIDDEN")
+
+local function haveQuest(id)
+    return id and id ~= 0 and C_QuestLog.GetLogIndexForQuestID(id) ~= nil
+end
+
+f:SetScript("OnEvent", WF.safe(function(_, event, ...)
+    if event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
+        trace(event .. " " .. table.concat({ tostringall(...) }, " "))
+        return
+    end
+    if not active() then
+        trace(event .. " (automation off or Shift held)")
+        return
+    end
+    if event == "GOSSIP_SHOW" then
+        trace("GOSSIP_SHOW")
+        gossip()
+    elseif event == "QUEST_GREETING" then
+        trace("QUEST_GREETING")
+        greeting()
+    elseif event == "QUEST_DETAIL" then
+        local id = GetQuestID and GetQuestID() or 0
+        local auto = QuestGetAutoAccept and QuestGetAutoAccept() or false
+        local have = haveQuest(id)
+        trace(string.format("QUEST_DETAIL id=%s autoFlag=%s inLog=%s", tostring(id), tostring(auto), tostring(have)))
+        if have then
+            -- Already in the log (a true auto-accept quest): just dismiss it.
+            if AcknowledgeAutoAcceptQuest then AcknowledgeAutoAcceptQuest() end
+        else
+            AcceptQuest()
+            C_Timer.After(0.7, function()
+                trace(string.format("  after AcceptQuest id=%s inLog=%s frameShown=%s", tostring(id),
+                    tostring(haveQuest(id)), tostring(QuestFrame and QuestFrame:IsShown())))
+            end)
+        end
+    elseif event == "QUEST_PROGRESS" then
+        local can = IsQuestCompletable()
+        trace("QUEST_PROGRESS completable=" .. tostring(can))
+        if can then CompleteQuest() end
+    elseif event == "QUEST_COMPLETE" then
+        local n = GetNumQuestChoices()
+        trace("QUEST_COMPLETE choices=" .. tostring(n))
+        -- Only finish automatically when there is no reward to choose.
+        if n <= 1 then GetQuestReward(1) end
+    end
+end))
+
+---------------------------------------------------------------------------
+-- Recorder: where each quest was picked up and handed in. This is how
+-- gaps in the guide data (new Forever quests) get filled.
+---------------------------------------------------------------------------
+
+local function record(kind, id)
+    if not (WF.db and WF.db.record and id) then return end
+    local zone, x, y = WF:PlayerZonePos()
+    local npc = UnitName("npc") or UnitName("target") or "?"
+    local title = try(C_QuestLog.GetTitleForQuestID, id) or "?"
+    table.insert(WF.db.log, string.format("%s|%d|%s|%s|%s|%.2f|%.2f|%d",
+        kind, id, title, npc, zone or "?", x or 0, y or 0, UnitLevel("player")))
+end
+
+function WF:OnQuestEvent(event, ...)
+    if event == "QUEST_ACCEPTED" then
+        -- Retail passes (questID); Classic-style clients pass (logIndex, questID).
+        local a, b = ...
+        record("A", b or a)
+    elseif event == "QUEST_TURNED_IN" then
+        local id = (...)
+        triedTurnIn[id], triedAccept[id] = nil, nil
+        record("T", id)
+    end
+end

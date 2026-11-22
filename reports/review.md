@@ -1,0 +1,140 @@
+# Route review
+
+## Alliance
+
+- chapters: 68, quests: 1362, steps: 3837
+- travel per quest (map units): 31.2
+- backtracks: 1785, long hops: 464, trips to another zone: 140
+
+## Horde
+
+- chapters: 61, quests: 1146, steps: 3422
+- travel per quest (map units): 30.2
+- backtracks: 1648, long hops: 371, trips to another zone: 142
+
+## Chapters to look at
+
+- Stormwind City (32-38) (Alliance): 113 travel per quest; only 2 quests
+- Burning Steppes (50-60) (Alliance): 85 travel per quest; 13 backtracks for 8 quests
+- Desolace (31-36) (Horde): 76 travel per quest; 14 backtracks for 12 quests
+- Silithus (55-60) (Horde): 75 travel per quest; 31 backtracks for 16 quests
+- Silithus (55-60) (Alliance): 74 travel per quest; 31 backtracks for 16 quests
+- Hillsbrad Foothills (34-40) (Alliance): 74 travel per quest; only 2 quests
+- Westfall (16-20) (Horde): 71 travel per quest; only 3 quests
+- Stonetalon Mountains (27-32) (Alliance): 70 travel per quest; only 2 quests
+- Ashenvale (25-30) (Horde): 70 travel per quest; 7 backtracks for 7 quests
+- Stonetalon Mountains (26-32) (Horde): 69 travel per quest; 8 backtracks for 6 quests
+- Swamp of Sorrows (42-48) (Horde): 68 travel per quest; 16 backtracks for 8 quests
+- The Barrens (20-25) (Alliance): 67 travel per quest; only 1 quests
+- Badlands (35-45) (Alliance): 66 travel per quest; 27 backtracks for 17 quests
+- Hillsbrad Foothills (20-27) (Horde): 66 travel per quest; 33 backtracks for 14 quests
+- Westfall (17-22) (Alliance): 65 travel per quest
+- Duskwood (20-27) (Alliance): 63 travel per quest; 47 backtracks for 26 quests
+- Desolace (37-42) (Horde): 60 travel per quest; 7 backtracks for 11 quests
+- Desolace (31-36) (Alliance): 60 travel per quest; 16 backtracks for 13 quests
+- Shen'dralas (38-45) (Horde): 56 travel per quest; 18 backtracks for 13 quests
+- Swamp of Sorrows (34-42) (Alliance): 55 travel per quest; 15 backtracks for 12 quests
+- Un'Goro Crater (51-56) (Horde): 54 travel per quest; 45 backtracks for 27 quests
+- Ashenvale (26-32) (Alliance): 54 travel per quest; 37 backtracks for 21 quests
+- Un'Goro Crater (51-56) (Alliance): 54 travel per quest; 45 backtracks for 27 quests
+- Loch Modan (10-16) (Alliance): 54 travel per quest; 28 backtracks for 20 quests
+- Shen'dralas (38-45) (Alliance): 53 travel per quest; 18 backtracks for 12 quests
+- Desolace (37-42) (Alliance): 52 travel per quest; 10 backtracks for 10 quests
+- Arathi Highlands (32-38) (Horde): 52 travel per quest; 29 backtracks for 16 quests
+- Arathi Highlands (31-37) (Alliance): 52 travel per quest; 10 backtracks for 10 quests
+- Swamp of Sorrows (35-41) (Horde): 51 travel per quest; 8 backtracks for 8 quests
+- Redridge Mountains (21-27) (Alliance): 50 travel per quest; 20 backtracks for 12 quests
+- Duskwood (42-51) (Horde): 48 travel per quest; only 3 quests
+- Felwood (48-53) (Horde): 48 travel per quest; 16 backtracks for 8 quests
+- Eastern Plaguelands (55-60) (Horde): 47 travel per quest; 26 backtracks for 18 quests
+- Stonetalon Mountains (18-25) (Horde): 47 travel per quest; 15 backtracks for 12 quests
+- Eastern Plaguelands (55-60) (Alliance): 46 travel per quest; 21 backtracks for 15 quests
+- Ashenvale (19-24) (Horde): 45 travel per quest; 18 backtracks for 11 quests
+- Felwood (48-58) (Alliance): 45 travel per quest; 41 backtracks for 28 quests
+- Winterspring (52-60) (Alliance): 45 travel per quest; 42 backtracks for 18 quests
+- Azshara (54-60) (Alliance): 45 travel per quest; 21 backtracks for 18 quests
+- Burning Steppes (50-54) (Horde): 45 travel per quest; only 3 quests
+- Searing Gorge (45-52) (Horde): 44 travel per quest; 11 backtracks for 9 quests
+- Westfall (10-16) (Alliance): 44 travel per quest; 34 backtracks for 19 quests
+- Badlands (37-45) (Horde): 42 travel per quest; 28 backtracks for 15 quests
+- The Hinterlands (43-52) (Horde): 42 travel per quest; 59 backtracks for 35 quests
+- Wetlands (21-28) (Alliance): 42 travel per quest; 32 backtracks for 23 quests
+- Winterspring (52-60) (Horde): 41 travel per quest; 31 backtracks for 18 quests
+- Redridge Mountains (14-20) (Alliance): 18 backtracks for 14 quests
+- Stranglethorn Vale (30-37) (Alliance): 70 backtracks for 35 quests
+- Tanaris (46-53) (Horde): 27 backtracks for 15 quests
+- Hillsbrad Foothills (28-35) (Horde): 20 backtracks for 11 quests; 10 trips to another zone
+- Stranglethorn Vale (30-38) (Horde): 73 backtracks for 31 quests
+- Thousand Needles (25-34) (Horde): 35 backtracks for 22 quests
+- Azshara (47-53) (Alliance): 44 backtracks for 28 quests
+- Ashenvale (18-25) (Alliance): 21 backtracks for 17 quests
+- Undercity (53-60) (Horde): 4 backtracks for 6 quests
+- Searing Gorge (45-52) (Alliance): 12 backtracks for 13 quests
+- Duskwood (28-35) (Alliance): 28 backtracks for 19 quests
+- Azshara (54-60) (Horde): 11 backtracks for 13 quests
+- Tanaris (46-53) (Alliance): 32 backtracks for 17 quests
+- Arathi Highlands (39-44) (Horde): 6 backtracks for 6 quests
+- Arathi Highlands (38-44) (Alliance): 9 backtracks for 10 quests
+- Silverpine Forest (18-24) (Horde): 8 backtracks for 9 quests
+- Silverpine Forest (10-17) (Horde): 46 backtracks for 29 quests
+- Thousand Needles (35-44) (Horde): only 3 quests
+- Darnassus (47-53) (Alliance): 11 trips to another zone
+- Dun Morogh (9-15) (Alliance): 38 backtracks for 34 quests
+- Wetlands (29-35) (Alliance): 17 backtracks for 17 quests
+- Ironforge (47-53) (Alliance): 11 trips to another zone
+- Riverglades (42-47) (Alliance): 31 backtracks for 27 quests
+- Dustwallow Marsh (35-44) (Alliance): 29 backtracks for 23 quests
+- Dustwallow Marsh (35-45) (Horde): 45 backtracks for 29 quests
+- Stranglethorn Vale (39-47) (Horde): 68 backtracks for 35 quests
+- The Hinterlands (43-52) (Alliance): 43 backtracks for 25 quests
+- Western Plaguelands (52-60) (Horde): 11 backtracks for 17 quests
+- Western Plaguelands (52-60) (Alliance): 49 backtracks for 36 quests
+- Blasted Lands (50-60) (Alliance): 19 backtracks for 10 quests
+- Tanaris (54-60) (Horde): 10 backtracks for 6 quests
+- Tanaris (54-60) (Alliance): 9 backtracks for 6 quests
+- Stonetalon Mountains (21-26) (Alliance): 9 backtracks for 10 quests
+- Riverglades (36-46) (Horde): 89 backtracks for 50 quests
+- Orgrimmar (55-60) (Horde): 8 trips to another zone
+- Feralas (42-52) (Horde): 45 backtracks for 36 quests
+- Elwynn Forest (7-12) (Alliance): 78 backtracks for 50 quests
+- Feralas (43-52) (Alliance): 42 backtracks for 44 quests
+- Azshara (47-53) (Horde): 45 backtracks for 29 quests
+- Felwood (54-59) (Horde): 26 backtracks for 19 quests
+- Thunder Bluff (54-60) (Horde): 6 backtracks for 9 quests
+- Ironforge (54-60) (Alliance): 8 trips to another zone
+- Durotar (7-12) (Horde): 59 backtracks for 43 quests
+- Tirisfal Glades (8-13) (Horde): 74 backtracks for 42 quests
+- Teldrassil (7-12) (Alliance): 68 backtracks for 42 quests
+- Blasted Lands (50-55) (Horde): 17 backtracks for 8 quests
+- Undercity (44-52) (Horde): 21 backtracks for 24 quests; 21 trips to another zone
+- Stranglethorn Vale (38-45) (Alliance): 50 backtracks for 31 quests
+- Tanaris (38-45) (Alliance): 17 backtracks for 12 quests
+- Mulgore (2-12) (Horde): 107 backtracks for 57 quests
+- The Barrens (24-30) (Horde): 21 backtracks for 17 quests
+- Alterac Mountains (54-60) (Alliance): 11 backtracks for 17 quests
+- Darkshore (18-25) (Alliance): 26 backtracks for 25 quests
+- Thousand Needles (30-37) (Alliance): 10 backtracks for 8 quests
+- The Barrens (10-16) (Horde): 79 backtracks for 40 quests
+- Hillsbrad Foothills (27-33) (Alliance): 13 backtracks for 14 quests
+- Riverglades (36-41) (Alliance): 93 backtracks for 57 quests
+- Tanaris (38-45) (Horde): 15 backtracks for 12 quests
+- Orgrimmar (48-54) (Horde): 26 backtracks for 36 quests; 13 trips to another zone
+- Darkshore (10-17) (Alliance): 74 backtracks for 41 quests
+- Zephras Isle (8-13) (Horde): 46 backtracks for 41 quests
+- The Barrens (14-19) (Alliance): 18 backtracks for 14 quests
+- The Barrens (17-23) (Horde): 59 backtracks for 44 quests
+- Stormwind City (18-24) (Alliance): 15 trips to another zone
+- Thunder Bluff (47-53) (Horde): 19 trips to another zone
+- Dun Morogh (1-8) (Alliance): 55 backtracks for 49 quests
+- Tirisfal Glades (1-7) (Horde): 22 backtracks for 33 quests
+- Zephras Isle (8-13) (Alliance): 91 backtracks for 61 quests
+- Teldrassil (1-6) (Alliance): 48 backtracks for 29 quests
+- Durotar (1-6) (Horde): 54 backtracks for 32 quests
+- Zephras Isle (1-7) (Alliance): 18 backtracks for 28 quests
+- Zephras Isle (1-7) (Horde): 19 backtracks for 31 quests
+- Hillsbrad Foothills (36-43) (Horde): only 1 quests
+- Badlands (46-54) (Horde): only 1 quests
+
+## Changed since the baseline
+
+- no baseline yet (copy metrics.json to baseline.json to set one)

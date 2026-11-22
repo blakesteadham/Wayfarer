@@ -1,0 +1,641 @@
+-- Wayfarer: the step frame, the arrow, the world map line, the export box.
+local _, WF = ...
+local try = WF.try
+
+local sqrt, pi, floor = math.sqrt, math.pi, math.floor
+local atan2 = math.atan2
+
+-- The arrow is a sheet of 64 pre-rendered 3D frames, one per 5.6 degrees.
+local ARROW_TEX = "Interface\\AddOns\\Wayfarer\\Media\\arrow.tga"
+local FRAMES, COLS = 64, 8
+
+local BALL_TEX = "Interface\\AddOns\\Wayfarer\\Media\\ball.tga"
+local DISC_TEX = "Interface\\AddOns\\Wayfarer\\Media\\disc.tga"
+
+local function drawArrow(holder, angle, r, g, b)
+    local idx = floor((angle % (2 * pi)) / (2 * pi) * FRAMES + 0.5) % FRAMES
+    local col, row = idx % COLS, floor(idx / COLS)
+    holder.tex:SetTexCoord(col / COLS, (col + 1) / COLS, row / COLS, (row + 1) / COLS)
+    holder.tex:SetVertexColor(r, g, b)
+    holder.tex:Show()
+    holder.ball:Hide()
+    holder.shadow:Hide()
+    holder.bounce = false
+end
+
+-- The sphere: bouncing when you have arrived, still and gray when there is
+-- nothing to point at.
+local function placeBall(holder, height)
+    holder.ball:SetPoint("CENTER", holder, "CENTER", 0, -9 + height)
+    local squeeze = 1 - height / 40
+    holder.shadow:SetSize(30 * squeeze, 30 * squeeze)
+    holder.shadow:SetAlpha(0.85 * squeeze)
+end
+
+local function drawBall(holder, r, g, b, bounce)
+    holder.tex:Hide()
+    holder.ball:SetVertexColor(r, g, b)
+    holder.ball:Show()
+    holder.shadow:Show()
+    if not bounce then placeBall(holder, 4) end
+    holder.bounce = bounce
+end
+
+local verbs = { accept = "Accept", turnin = "Turn in", ["do"] = "Quest", ["goto"] = "Travel", note = "Note", level = "Level",
+    fp = "Flight path", home = "Inn" }
+
+function WF:UpdateText()
+    local f = self.frame
+    if not f then return end
+    if self.dng and self.DungeonText then
+        -- Inside a dungeon with a walkthrough: that takes over the window.
+        self:DungeonText()
+        self:Layout()
+        return
+    end
+    local s, index, viewing = self:Shown()
+    local via = s and self:CurrentVia()
+    if s and via then
+        -- Heading for a checkpoint first: say so, and what comes after it.
+        f.title:SetText(via.label or "Head to the entrance")
+        local also = self:AlsoHere()
+        f.sub:SetText("Then: " .. (s.text or s.name or "") .. (also and ("\n|cff999999While you're here:|r\n" .. also) or ""))
+        f.chapter:SetText(string.format("%s  %d/%d", self.guide.title or "", index, #self.guide.steps))
+    elseif s then
+        f.title:SetText(s.text or (verbs[s.t] or "") .. " " .. (s.name or ""))
+        local sub
+        if s.t == "do" then sub = self:ObjectiveLines(self:QID(s)) end
+        if s.t == "turnin" and self:Leftover(s) then
+            -- Not ready to hand in: show what is still open instead.
+            f.title:SetText("First finish " .. (s.name or "this quest"))
+            sub = self:ObjectiveLines(self:QID(s))
+        end
+        if s.t == "level" then
+            local xp, max = UnitXP("player") or 0, UnitXPMax("player") or 1
+            sub = string.format("%d%% of the way through level %d", math.floor(xp / max * 100), UnitLevel("player"))
+            if s.name then sub = sub .. "\n" .. s.name end
+        end
+        if not sub and s.name then sub = (verbs[s.t] or "") .. ": " .. s.name end
+        if s.fp then sub = "Talk to the flight master. It ticks off when the path is learned or the flight map opens." end
+        if s.inn then sub = "Ask the innkeeper to make this inn your home. Skip if you would rather keep your current one." end
+        if s.minLevel and UnitLevel("player") < s.minLevel then
+            sub = "Needs level " .. s.minLevel
+        end
+        local also = self:AlsoHere()
+        if also then sub = (sub and (sub .. "\n") or "") .. "|cff999999While you're here:|r\n" .. also end
+        f.sub:SetText(sub or "")
+        if viewing then
+            local where = self.stepIndex and ("you are on " .. self.stepIndex) or "guide complete"
+            f.chapter:SetText(string.format("|cffffd100Viewing %d/%d|r  (%s)", index, #self.guide.steps, where))
+        else
+            f.chapter:SetText(string.format("%s  %d/%d", self.guide.title or "", index, #self.guide.steps))
+        end
+    else
+        local id = self:FreeQuest()
+        if id then
+            f.title:SetText(try(C_QuestLog.GetTitleForQuestID, id) or "Tracked quest")
+            f.sub:SetText(self:ObjectiveLines(id) or "Ready to turn in")
+        elseif self.guide and not self.db.free then
+            f.title:SetText("End of the written route")
+            f.sub:SetText("The next chapter isn't written yet. Track a quest to get an arrow.")
+        else
+            f.title:SetText("No quest tracked")
+            f.sub:SetText("Track a quest to get an arrow")
+        end
+        if id and self.freeFallback then
+            f.chapter:SetText("Nearest quest; tracked one has no marker")
+        else
+            f.chapter:SetText(self.db.free and "Free mode" or "")
+        end
+    end
+    local guided = self.guide ~= nil and not self.db.free
+    f.skip:SetShown(guided and s ~= nil)
+    f.skip:SetText((viewing and self:IsSkipped(index)) and "Restore" or "Skip")
+    f.run:SetShown(guided and s ~= nil and s.gate and not viewing or false)
+    f.back:SetShown(guided)
+    f.fwd:SetShown(guided)
+    self:Layout()
+end
+
+-- Grow or shrink the window to fit however many objective lines there are.
+function WF:Layout()
+    local f = self.frame
+    local h = 9 + f.title:GetStringHeight() + 5 + f.sub:GetStringHeight() + 5 + math.max(f.chapter:GetStringHeight(), 16) + 9
+    f:SetHeight(math.max(74, h))
+end
+
+local function onUpdate(f, elapsed)
+    local holder = f.arrow
+    if holder.bounce then
+        holder.phase = (holder.phase or 0) + elapsed
+        placeBall(holder, math.abs(math.sin(holder.phase * 5.2)) * 17)
+    end
+    f.t = (f.t or 0) + elapsed
+    if f.t < 0.05 then return end
+    f.t = 0
+
+    local route = WF:Route()
+    local first = route and route[1]
+    local last = route and route[#route]
+    local pc, pn, pw = WF:PlayerWorld()
+    local facing = GetPlayerFacing()
+    local gc, gn, gw
+    if last then gc, gn, gw = WF:ToWorld(last[1], last[2], last[3]) end
+
+    if not WF.mapLine then
+        f.t3 = (f.t3 or 0) + 1
+        if f.t3 >= 20 then
+            f.t3 = 0
+            WF:BuildMapLine()
+        end
+    end
+    if not WF:Shown() then
+        f.t2 = (f.t2 or 0) + 1
+        if f.t2 >= 20 then
+            f.t2 = 0
+            WF:UpdateText()
+        end
+    end
+
+    if not gc then
+        WF.draw, WF.navActive = nil, false
+        drawBall(f.arrow, 0.55, 0.55, 0.55, false)
+        f.dist:SetText((IsInInstance and IsInInstance()) and "in dungeon" or "no marker")
+        return
+    end
+    if not pc or pc ~= gc then
+        WF.draw, WF.navActive = nil, false
+        drawBall(f.arrow, 0.55, 0.55, 0.55, false)
+        -- Inside a dungeon the game gives addons no position at all.
+        f.dist:SetText((not pc and IsInInstance and IsInInstance()) and "in dungeon" or "far away")
+        return
+    end
+
+    local goalDist = sqrt((gn - pn) ^ 2 + (gw - pw) ^ 2)
+
+    -- Prefer a path over ground that is known to be walkable; otherwise go
+    -- straight (through any door checkpoint) and keep learning.
+    local path = WF.db.pathing == true and WF.Nav:Path(pc, pn, pw, gn, gw) or nil
+    local tn, tw, via, shown
+    if path then
+        tn, tw = WF.Nav:Aim(path, pn, pw)
+        shown = WF.Nav:Remaining(path, pn, pw)
+        WF.draw = path
+    else
+        local _, fn, fw = WF:ToWorld(first[1], first[2], first[3])
+        tn, tw, via = fn, fw, first.via
+        shown = sqrt((tn - pn) ^ 2 + (tw - pw) ^ 2)
+        WF.draw = WF.Nav:Straight(route, pc, pn, pw)
+    end
+
+    local navNow = path ~= nil
+    local viaNow = (not navNow) and via and (via.label or "checkpoint") or nil
+    if viaNow ~= f.lastVia or navNow ~= WF.navActive then
+        f.lastVia, WF.navActive = viaNow, navNow
+        WF:UpdateText()
+    end
+
+    local dn, dw = tn - pn, tw - pw
+    local dist = sqrt(dn * dn + dw * dw)
+    f.dist:SetText(string.format("%d yd", shown))
+
+    if via then
+        -- Tick a checkpoint off when you reach it, or when you are already
+        -- well past it (much nearer the destination than the checkpoint is).
+        local viaToEnd = sqrt((gn - tn) ^ 2 + (gw - tw) ^ 2)
+        if not via.auto and (dist < (via.r or 8) or goalDist < viaToEnd * 0.6) then
+            WF:NextVia()
+            return
+        end
+    else
+        WF:Near(goalDist)
+    end
+    -- Standing at a quest giver for 20 seconds without getting the quest
+    -- means it is not on offer yet: set it aside and carry on.
+    local cur = WF.step
+    if cur and cur.t == "accept" and not WF.view and not via and goalDist < 8 then
+        f.linger = (f.lingerStep == cur) and (f.linger + 0.05) or 0
+        f.lingerStep = cur
+        if f.linger > 20 then
+            f.linger = 0
+            WF:Defer()
+        end
+    else
+        f.linger, f.lingerStep = 0, nil
+    end
+    if not via and goalDist < (WF.db.arrive or 3) then
+        drawBall(f.arrow, 0.3, 1, 0.3, true)
+        return
+    end
+    if not facing then
+        drawBall(f.arrow, 1, 0.82, 0, false)
+        return
+    end
+
+    -- Bearing and facing are both measured counterclockwise from north.
+    local angle = atan2(dw, dn) - facing
+    local off = (angle + pi) % (2 * pi) - pi
+    if off > -0.35 and off < 0.35 then
+        drawArrow(f.arrow, angle, 0.3, 1, 0.3)
+    else
+        drawArrow(f.arrow, angle, 1, 0.82, 0)
+    end
+end
+
+function WF:BuildUI()
+    if self.frame then return end
+    local f = CreateFrame("Frame", "WayfarerFrame", UIParent, "BackdropTemplate")
+    self.frame = f
+    f:SetSize(310, 74)
+    -- Position is saved by the addon itself and anchored by the top-left
+    -- corner, so the window grows downward and stays put across reloads.
+    local pos = WF.db.pos
+    if pos and pos.x and pos.y then
+        f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pos.x, pos.y)
+    else
+        f:SetPoint("TOP", UIParent, "TOP", 0, -160)
+    end
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    pcall(f.SetUserPlaced, f, false)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(s) if not WF.db.locked then s:StartMoving() end end)
+    f:SetScript("OnDragStop", function(s)
+        s:StopMovingOrSizing()
+        local x, y = s:GetLeft(), s:GetTop()
+        if x and y then
+            WF.db.pos = { x = x, y = y }
+            s:ClearAllPoints()
+            s:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+        end
+    end)
+    if f.SetBackdrop then
+        f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8" })
+        f:SetBackdropColor(0, 0, 0, 0.55)
+    end
+
+    -- Left column: arrow with the distance underneath it.
+    local arrow = CreateFrame("Frame", nil, f)
+    arrow:SetSize(52, 52)
+    arrow:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -3)
+    arrow.tex = arrow:CreateTexture(nil, "ARTWORK")
+    arrow.tex:SetAllPoints()
+    arrow.tex:SetTexture(ARROW_TEX)
+    arrow.tex:Hide()
+    arrow.shadow = arrow:CreateTexture(nil, "BORDER")
+    arrow.shadow:SetTexture(BALL_TEX)
+    arrow.shadow:SetTexCoord(0.5, 1, 0, 1)
+    arrow.shadow:SetPoint("CENTER", arrow, "CENTER", 0, -19)
+    arrow.shadow:SetSize(30, 30)
+    arrow.shadow:Hide()
+    arrow.ball = arrow:CreateTexture(nil, "OVERLAY")
+    arrow.ball:SetTexture(BALL_TEX)
+    arrow.ball:SetTexCoord(0, 0.5, 0, 1)
+    arrow.ball:SetSize(24, 24)
+    arrow.ball:Hide()
+    f.arrow = arrow
+
+    f.dist = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.dist:SetPoint("TOP", arrow, "BOTTOM", 0, 1)
+    f.dist:SetWidth(64)
+    f.dist:SetJustifyH("CENTER")
+    f.dist:SetWordWrap(false)
+
+    -- Right column: three stacked lines that never overlap each other.
+    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 70, -9)
+    f.title:SetPoint("RIGHT", f, "RIGHT", -26, 0)
+    f.title:SetJustifyH("LEFT")
+    f.title:SetJustifyV("TOP")
+    f.title:SetWordWrap(true) -- show the whole instruction, on as many lines as it needs
+    f.title:SetSpacing(2)
+
+    f.sub = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.sub:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -5)
+    f.sub:SetPoint("RIGHT", f, "RIGHT", -8, 0)
+    f.sub:SetJustifyH("LEFT")
+    f.sub:SetJustifyV("TOP")
+    f.sub:SetWordWrap(true)
+    f.sub:SetSpacing(2)
+
+    f.chapter = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.chapter:SetPoint("TOPLEFT", f.sub, "BOTTOMLEFT", 0, -5)
+    f.chapter:SetPoint("RIGHT", f, "RIGHT", -112, 0)
+    f.chapter:SetJustifyH("LEFT")
+    f.chapter:SetJustifyV("TOP")
+    f.chapter:SetWordWrap(true)
+
+    -- Top-right: open the settings window.
+    local gear = CreateFrame("Button", nil, f)
+    gear:SetSize(16, 16)
+    gear:SetPoint("TOPRIGHT", f, "TOPRIGHT", -5, -5)
+    gear.icon = gear:CreateTexture(nil, "ARTWORK")
+    gear.icon:SetAllPoints()
+    gear.icon:SetTexture("Interface\\Buttons\\UI-OptionsButton")
+    gear:SetScript("OnClick", function() WF:ToggleOptions() end)
+    gear:SetScript("OnEnter", function(s)
+        gear.icon:SetVertexColor(1, 0.82, 0)
+        GameTooltip:SetOwner(s, "ANCHOR_TOP")
+        GameTooltip:SetText("Wayfarer settings")
+        GameTooltip:Show()
+    end)
+    gear:SetScript("OnLeave", function()
+        gear.icon:SetVertexColor(1, 1, 1)
+        GameTooltip:Hide()
+    end)
+
+    -- Bottom-right controls: look back, look ahead, skip the current step.
+    local function button(label, width, tip, onClick)
+        local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+        b:SetSize(width, 18)
+        b:SetText(label)
+        b:SetScript("OnClick", onClick)
+        b:SetScript("OnEnter", function(s)
+            GameTooltip:SetOwner(s, "ANCHOR_TOP")
+            GameTooltip:SetText(tip)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        return b
+    end
+    f.skip = button("Skip", 54, "Skip the current step", function() WF:Skip() end)
+    f.skip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -5, 5)
+    f.fwd = button(">", 22, "Look at the next step", function() WF:Browse(1) end)
+    f.fwd:SetPoint("RIGHT", f.skip, "LEFT", -2, 0)
+    f.back = button("<", 22, "Look at the previous step", function() WF:Browse(-1) end)
+    f.back:SetPoint("RIGHT", f.fwd, "LEFT", -2, 0)
+
+    f.run = button("Run it", 54, "Pick up this dungeon's quests and go", function() WF:RunDungeon() end)
+    f.run:SetPoint("RIGHT", f.back, "LEFT", -2, 0)
+    f.run:Hide()
+
+    f:SetScript("OnUpdate", WF.safe(onUpdate))
+    self:BuildMapLine()
+    self.Nav:BuildMinimap()
+    self:UpdateText()
+end
+
+---------------------------------------------------------------------------
+-- World map (M): the leg you are on in gold, and the stops coming up after
+-- it as numbered markers joined by a thinner blue line. Hover a marker to
+-- read its step. Works on any map you open, so you can look ahead at a zone
+-- you are not in yet.
+---------------------------------------------------------------------------
+
+local MAX_STOPS = 12
+
+function WF:BuildMapLine()
+    if self.mapLine then return true end
+    if not (WorldMapFrame and WorldMapFrame.GetCanvas) then return false end
+    local canvas = WorldMapFrame:GetCanvas()
+    if not canvas then return false end
+    local holder = CreateFrame("Frame", nil, canvas)
+    holder:SetAllPoints(canvas)
+    holder:SetFrameLevel(canvas:GetFrameLevel() + 1500)
+
+    local lines, markers = {}, {}
+    local stats = {}
+    self.mapStats = stats
+    self.mapLine = lines
+
+    local function line(i)
+        if not lines[i] then lines[i] = holder:CreateLine(nil, "ARTWORK") end
+        return lines[i]
+    end
+
+    local function marker(i)
+        local m = markers[i]
+        if not m then
+            m = CreateFrame("Frame", nil, holder)
+            m:SetSize(22, 22)
+            m:SetFrameLevel(math.min(holder:GetFrameLevel() + 5, 9990))
+            -- A flat disc with a dark rim: easier to read than a shaded ball.
+            m.rim = m:CreateTexture(nil, "BACKGROUND")
+            m.rim:SetAllPoints()
+            m.rim:SetTexture(DISC_TEX)
+            m.rim:SetVertexColor(0, 0, 0, 0.95)
+            m.fill = m:CreateTexture(nil, "ARTWORK")
+            m.fill:SetPoint("TOPLEFT", 2, -2)
+            m.fill:SetPoint("BOTTOMRIGHT", -2, 2)
+            m.fill:SetTexture(DISC_TEX)
+            m.num = m:CreateFontString(nil, "OVERLAY")
+            m.num:SetFont(STANDARD_TEXT_FONT, 12, "OUTLINE")
+            m.num:SetPoint("CENTER", 0, 0)
+            m.num:SetTextColor(1, 1, 1)
+            m:EnableMouse(true)
+            m:SetScript("OnEnter", function(self2)
+                GameTooltip:SetOwner(self2, "ANCHOR_RIGHT")
+                GameTooltip:SetText(self2.tip or "", 1, 1, 1, 1, true)
+                GameTooltip:Show()
+            end)
+            m:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            markers[i] = m
+        end
+        return m
+    end
+
+    -- The map draws explored terrain, icons and so on as its own child
+    -- frames at high frame levels. Anything drawn below them is covered up,
+    -- so keep this overlay above whatever the map currently has.
+    local function raise()
+        local top = canvas:GetFrameLevel()
+        local n = select("#", canvas:GetChildren())
+        for i = 1, n do
+            local child = select(i, canvas:GetChildren())
+            if child ~= holder and child.GetFrameLevel then
+                local lvl = child:GetFrameLevel()
+                if lvl > top then top = lvl end
+            end
+        end
+        stats.children, stats.topChild = n, top
+        local want = math.min(top + 20, 9900)
+        if holder:GetFrameLevel() ~= want then
+            holder:SetFrameLevel(want)
+            for _, m in ipairs(markers) do m:SetFrameLevel(want + 5) end
+        end
+    end
+
+    local t, tr = 0, 1
+    holder:SetScript("OnUpdate", WF.safe(function(_, elapsed)
+        t = t + elapsed
+        if t < 0.15 then return end
+        tr = tr + t
+        t = 0
+        if tr >= 1 then
+            tr = 0
+            raise()
+        end
+        local usedL, usedM = 0, 0
+        local open = WorldMapFrame:GetMapID()
+        stats.open, stats.hit, stats.miss, stats.ticks = open, 0, 0, (stats.ticks or 0) + 1
+        if open and WF.db.mapLine then
+            local w, h = canvas:GetSize()
+            local cs = canvas:GetScale()
+            if not cs or cs <= 0 then cs = 1 end
+            local thick = 2.5 / cs
+            stats.w, stats.h, stats.cs = w, h, cs
+
+            -- A position on some zone's map -> the same place on the open map.
+            -- Same map: use it as is. Open map contains that zone (a
+            -- continent view): place it inside the zone's rectangle. Anything
+            -- else: go through world coordinates.
+            local function toOpen(map, x, y)
+                if not (map and x and y) then return nil end
+                local ox, oy
+                if map == open then
+                    ox, oy = x, y
+                else
+                    local minX, maxX, minY, maxY = try(C_Map.GetMapRectOnMap, map, open)
+                    if minX and maxX and maxX > minX and maxY > minY then
+                        ox, oy = minX + x * (maxX - minX), minY + y * (maxY - minY)
+                    else
+                        local c, n, west = WF:ToWorld(map, x, y)
+                        if c then
+                            local _, pos = try(C_Map.GetMapPosFromWorldPos, c, CreateVector2D(n, west), open)
+                            if pos then ox, oy = pos:GetXY() end
+                        end
+                    end
+                end
+                if not ox or ox < 0 or ox > 1 or oy < 0 or oy > 1 then
+                    stats.miss = stats.miss + 1
+                    return nil
+                end
+                stats.hit = stats.hit + 1
+                return ox, oy
+            end
+            local function seg(x1, y1, x2, y2, r, g, b, a, thickness)
+                usedL = usedL + 1
+                local l = line(usedL)
+                l:SetColorTexture(r, g, b, a)
+                l:SetThickness(thickness)
+                l:SetStartPoint("TOPLEFT", canvas, x1 * w, -y1 * h)
+                l:SetEndPoint("TOPLEFT", canvas, x2 * w, -y2 * h)
+                l:Show()
+            end
+
+            -- 1. The leg you are on: you, any checkpoints, the target.
+            local pp = C_Map.GetPlayerMapPosition(open, "player")
+            local route = WF:Route()
+            stats.player, stats.route = pp ~= nil, route and #route or 0
+            if route and pp then
+                local px, py = pp:GetXY()
+                for _, pt in ipairs(route) do
+                    local tx, ty = toOpen(pt[1], pt[2], pt[3])
+                    if not tx then break end
+                    seg(px, py, tx, ty, 1, 0.82, 0, 0.85, thick)
+                    px, py = tx, ty
+                end
+            end
+
+            -- 2. The stops after it, numbered in order. Stops that would
+            -- overlap on screen share one marker ("3-5") whose tooltip lists
+            -- each of them, so numbers never sit on top of each other.
+            local g, idx = WF.guide, WF.stepIndex
+            if g and idx and not WF.db.free then
+                local clusters, count, lastPlace, lastCluster = {}, 0, nil, nil
+                local reach = (26 / cs) ^ 2 -- markers closer than 26 screen pixels merge
+                for i = idx, #g.steps do
+                    local st = g.steps[i]
+                    if st.zone and st.x and WF:StepVisible(st) and (i == idx or not WF:IsDone(g, i)) then
+                        local stepMap = WF:ZoneID(st.zone)
+                        if stepMap then
+                            -- Several steps at one NPC count as a single stop.
+                            local place = st.zone .. ":" .. st.x .. ":" .. st.y
+                            local newStop = place ~= lastPlace
+                            if newStop then count = count + 1 end
+                            lastPlace = place
+                            local x, y = toOpen(stepMap, st.x / 100, st.y / 100)
+                            local cl
+                            if x then
+                                for _, c2 in ipairs(clusters) do
+                                    if ((c2.x - x) * w) ^ 2 + ((c2.y - y) * h) ^ 2 < reach then cl = c2 break end
+                                end
+                                if not cl then
+                                    cl = { x = x, y = y, nums = {}, tips = {} }
+                                    clusters[#clusters + 1] = cl
+                                end
+                                if newStop then cl.nums[#cl.nums + 1] = count end
+                                cl.tips[#cl.tips + 1] = count .. ". " .. (st.text or st.name or "")
+                                if lastCluster and lastCluster ~= cl then
+                                    seg(lastCluster.x, lastCluster.y, cl.x, cl.y, 0.45, 0.8, 1, 0.6, thick * 0.6)
+                                end
+                            end
+                            lastCluster = cl
+                        end
+                    end
+                    if count >= MAX_STOPS then break end
+                end
+                for _, cl in ipairs(clusters) do
+                    usedM = usedM + 1
+                    local m = marker(usedM)
+                    local nums = cl.nums
+                    local label
+                    if #nums <= 1 then
+                        label = tostring(nums[1] or "")
+                    elseif nums[#nums] - nums[1] == #nums - 1 then
+                        label = nums[1] .. "-" .. nums[#nums]
+                    else
+                        label = nums[1] .. "+"
+                    end
+                    m:SetSize(#label > 1 and (14 + #label * 7) or 22, 22)
+                    m:SetScale(1 / cs)
+                    m:ClearAllPoints()
+                    m:SetPoint("CENTER", canvas, "TOPLEFT", cl.x * w * cs, -cl.y * h * cs)
+                    m.num:SetText(label)
+                    m.tip = table.concat(cl.tips, "\n")
+                    if nums[1] == 1 then
+                        m.fill:SetVertexColor(0.85, 0.6, 0)
+                    else
+                        m.fill:SetVertexColor(0.1, 0.45, 0.85)
+                    end
+                    m:Show()
+                end
+            end
+        end
+        for i = usedL + 1, #lines do lines[i]:Hide() end
+        for i = usedM + 1, #markers do markers[i]:Hide() end
+        stats.lines, stats.markers = usedL, usedM
+        stats.level, stats.canvasLevel, stats.visible = holder:GetFrameLevel(), canvas:GetFrameLevel(), holder:IsVisible()
+    end))
+    return true
+end
+
+---------------------------------------------------------------------------
+-- Export box for the recorder log (select all, copy, paste to Claude).
+---------------------------------------------------------------------------
+
+function WF:ShowExport()
+    local f = self.exportFrame
+    if not f then
+        f = CreateFrame("Frame", "WayfarerExport", UIParent, "BackdropTemplate")
+        self.exportFrame = f
+        f:SetSize(520, 320)
+        f:SetPoint("CENTER")
+        f:SetFrameStrata("DIALOG")
+        if f.SetBackdrop then
+            f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8" })
+            f:SetBackdropColor(0, 0, 0, 0.9)
+        end
+        local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
+        scroll:SetPoint("TOPLEFT", 10, -10)
+        scroll:SetPoint("BOTTOMRIGHT", -30, 40)
+        local box = CreateFrame("EditBox", nil, scroll)
+        box:SetMultiLine(true)
+        box:SetFontObject(ChatFontNormal)
+        box:SetWidth(470)
+        box:SetAutoFocus(true)
+        box:SetScript("OnEscapePressed", function() f:Hide() end)
+        scroll:SetScrollChild(box)
+        f.box = box
+        local close = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+        close:SetSize(90, 22)
+        close:SetPoint("BOTTOM", 0, 10)
+        close:SetText("Close")
+        close:SetScript("OnClick", function() f:Hide() end)
+    end
+    local text = table.concat(self.db.log, "\n")
+    f.box:SetText(text ~= "" and text or "Nothing recorded yet.")
+    f.box:HighlightText()
+    f:Show()
+end

@@ -1,0 +1,63 @@
+# Reviewer runbook
+
+This is the standing brief for a scheduled review of the Wayfarer guides.
+Each run starts with no memory of earlier runs: everything it needs is in
+this repository.
+
+## Purpose
+
+Keep the guides fluid first and fast second. "Fluid" means the route reads
+like how a person would naturally quest: take what is on offer nearby, do
+what is nearby, hand in, move on; no doubling back, no long trips for one
+quest, no step that cannot be done when you reach it. "Fast" means, among
+routes that are equally fluid, prefer the one with more experience per
+distance travelled. When the two conflict, fluid wins unless the owner says
+otherwise in an issue.
+
+## Each run
+
+1. `scripts/rebuild.sh` (use `FULL=1` if time allows). It fetches the latest
+   QuestieDB data, regenerates the quest table and guides, syntax-checks every
+   Lua file, plays characters through the guides and writes
+   `reports/review.md`.
+2. Read `build/sim.log`. Any `STUCK`, `STOPPED EARLY`, `ERR`, or a non-empty
+   "not on offer when reached" list is a defect: find the cause before
+   anything else.
+3. Read `reports/review.md`. Look at "Changed since the baseline" and
+   "Chapters to look at". For each flagged chapter, open it in
+   `build/gen_<Faction>.json` and judge whether the route really is awkward
+   or the metric is misleading.
+4. If the owner has saved a new debug report (the file
+   `SavedVariables/Wayfarer.lua` on his computer, when reachable), read:
+   `debug.lines`, `errors`, `blocked`, the `log` of real pick-ups and
+   hand-ins, and `dlog` (dungeon area names, bosses, elite mobs met).
+   Compare real positions against the data, and note any step the player
+   skipped or any quest taken that the route does not have.
+5. Write `reports/YYYY-MM-DD.md`: what changed in the data, what the
+   simulator found, flow numbers against the baseline, problems in priority
+   order, and proposed fixes. Keep it short and concrete.
+
+## Rules
+
+- Propose, do not silently change. Commit generator or engine fixes on a
+  branch named `review/YYYY-MM-DD` and describe them in the report; the
+  owner decides what is installed. Never write to his AddOns folder unless
+  he asks in that conversation.
+- Research before writing. Any hand-written step, dungeon tip or override
+  must come from a current public source, with the source named in a comment
+  next to it. Where sources say nothing, write nothing.
+- Never execute anything from `data/`. It is other people's code, read as
+  text only.
+- Update `reports/baseline.json` only when the owner has accepted a build.
+- Hand-written files are listed in `README.md`: regenerate the rest.
+
+## Open work
+
+- Quest XP values are not in the data: add them from a public quest database
+  so chapters can be ranked by experience per distance.
+- Multi-part scripted quests the data does not describe need
+  `WALKTHROUGH` / `OUTSIDE_EXTRA` entries (done so far: Powering the Pylons,
+  the Maraudon khans).
+- Only Maraudon has an inside walkthrough. Next: whichever dungeon the owner
+  is about to run.
+- Hand-check starting zones against a public walkthrough, one per run.
