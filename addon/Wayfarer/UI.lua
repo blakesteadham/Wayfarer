@@ -50,6 +50,8 @@ function WF:UpdateText()
     if self.dng and self.DungeonText then
         -- Inside a dungeon with a walkthrough: that takes over the window.
         self:DungeonText()
+        -- Walkthrough tips can be ticked too (a reminder only; it moves nothing).
+        self:RenderLines("dng:" .. self.dng.key .. ":" .. tostring(self.dngIndex), false, false)
         self:Layout()
         return
     end
@@ -58,8 +60,7 @@ function WF:UpdateText()
     if s and via then
         -- Heading for a checkpoint first: say so, and what comes after it.
         f.title:SetText(via.label or "Head to the entrance")
-        local also = self:AlsoHere()
-        f.sub:SetText("Then: " .. (s.text or s.name or "") .. (also and ("\n|cff999999While you're here:|r\n" .. also) or ""))
+        f.sub:SetText("Then: " .. (s.text or s.name or ""))
         f.chapter:SetText(string.format("%s  %d/%d", self.guide.title or "", index, #self.guide.steps))
     elseif s then
         f.title:SetText(s.text or (verbs[s.t] or "") .. " " .. (s.name or ""))
@@ -81,8 +82,6 @@ function WF:UpdateText()
         if s.minLevel and UnitLevel("player") < s.minLevel then
             sub = "Needs level " .. s.minLevel
         end
-        local also = self:AlsoHere()
-        if also then sub = (sub and (sub .. "\n") or "") .. "|cff999999While you're here:|r\n" .. also end
         f.sub:SetText(sub or "")
         if viewing then
             local where = self.stepIndex and ("you are on " .. self.stepIndex) or "guide complete"
@@ -114,13 +113,128 @@ function WF:UpdateText()
     f.run:SetShown(guided and s ~= nil and s.gate and not viewing or false)
     f.back:SetShown(guided)
     f.fwd:SetShown(guided)
+    -- Lines can be clicked to tick them off while you are on a real step.
+    local live = guided and s ~= nil and not via
+    self:RenderLines(live and self:StepKey(index) or nil, live and not viewing, live)
     self:Layout()
+end
+
+---------------------------------------------------------------------------
+-- Clickable lines. Every line under the step title is its own row: click
+-- it to tick it off. Tick every line of the step and the step is marked
+-- complete; click a quest under "While you're here" and that quest's step
+-- is marked complete. Ticks are remembered per character.
+---------------------------------------------------------------------------
+
+local TICK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12:0:0|t "
+
+local function plain(t)
+    return (t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+
+-- Counts change as you progress ("3/10"), so they are left out of the name a
+-- tick is remembered under.
+local function lineKey(t)
+    return (plain(t):gsub("%d+", "#"))
+end
+
+local function rowClick(row)
+    local r, ctx = row.data, row.ctx
+    if not r or r.label or not ctx then return end
+    if r.stepIndex then
+        WF:MarkStep(r.stepIndex)
+        return
+    end
+    local ticks = WF.char and WF.char.ticks
+    if not ticks then return end
+    ticks[ctx] = ticks[ctx] or {}
+    local k = lineKey(r.text)
+    ticks[ctx][k] = not ticks[ctx][k] or nil
+    if r.own and row.canComplete then
+        local all = true
+        for _, o in ipairs(row.owner.rowData) do
+            -- a line the game already shows as finished (green) counts as ticked
+            if o.own and not ticks[ctx][lineKey(o.text)] and not o.text:find("^|cff55dd55") then all = false break end
+        end
+        if all then
+            ticks[ctx] = nil
+            WF:Skip()
+            return
+        end
+    end
+    WF:UpdateText()
+end
+
+function WF:RenderLines(ctx, canComplete, withAlso)
+    local f = self.frame
+    local text = f.sub:GetText() or ""
+    f.sub:SetText("")
+    local data = {}
+    for line in (text .. "\n"):gmatch("(.-)\n") do
+        if line ~= "" then data[#data + 1] = { text = line, own = true } end
+    end
+    local list = withAlso and self:AlsoHereList()
+    if list then
+        data[#data + 1] = { text = "|cff999999While you're here:|r", label = true }
+        for _, e in ipairs(list) do
+            data[#data + 1] = { text = "|cffffd100" .. e.name .. "|r", stepIndex = e.index }
+            for line in (e.lines .. "\n"):gmatch("(.-)\n") do
+                if line ~= "" then data[#data + 1] = { text = "  " .. line } end
+            end
+        end
+    end
+    if self.char and ctx then self.char.ticks = self.char.ticks or {} end
+    local ticked = ctx and self.char and self.char.ticks and self.char.ticks[ctx] or {}
+    f.rows, f.rowData = f.rows or {}, data
+    local width = f:GetWidth() - 78
+    local total, prev = 0, nil
+    for i, r in ipairs(data) do
+        local row = f.rows[i]
+        if not row then
+            row = CreateFrame("Button", nil, f)
+            row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            row.text:SetPoint("TOPLEFT")
+            row.text:SetJustifyH("LEFT")
+            row.text:SetJustifyV("TOP")
+            row.text:SetWordWrap(true)
+            local hl = row:CreateTexture(nil, "HIGHLIGHT")
+            hl:SetAllPoints()
+            hl:SetColorTexture(1, 1, 1, 0.10)
+            row.hl = hl
+            row:SetScript("OnClick", WF.safe(rowClick))
+            row.owner = f
+            f.rows[i] = row
+        end
+        row.data, row.ctx, row.canComplete = r, ctx, canComplete
+        local clickable = ctx ~= nil and not r.label
+        row:EnableMouse(clickable)
+        row.hl:SetShown(clickable)
+        local shown = r.text
+        if ticked[lineKey(r.text)] and not r.label and not r.stepIndex then
+            shown = TICK .. "|cff777777" .. plain(r.text) .. "|r"
+        end
+        row.text:SetWidth(width)
+        row.text:SetText(shown)
+        local h = math.max(10, row.text:GetStringHeight())
+        row:SetSize(width, h)
+        row:ClearAllPoints()
+        if prev then
+            row:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -1)
+        else
+            row:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -5)
+        end
+        row:Show()
+        prev = row
+        total = total + h + 1
+    end
+    for i = #data + 1, #f.rows do f.rows[i]:Hide() end
+    f.rowsH = total
 end
 
 -- Grow or shrink the window to fit however many objective lines there are.
 function WF:Layout()
     local f = self.frame
-    local h = 9 + f.title:GetStringHeight() + 5 + f.sub:GetStringHeight() + 5 + math.max(f.chapter:GetStringHeight(), 16) + 9
+    local h = 9 + f.title:GetStringHeight() + 5 + (f.rowsH or f.sub:GetStringHeight()) + 5 + math.max(f.chapter:GetStringHeight(), 16) + 9
     f:SetHeight(math.max(74, h))
 end
 

@@ -21,7 +21,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.13.5"
+WF.version = "0.14.0"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))
@@ -967,25 +967,47 @@ end
 -- Other quests you can work on in the same area as the step on screen:
 -- steps that share its "area" tag, are in your log and are not finished.
 -- Returned as display text, one block per quest.
-function WF:AlsoHere()
+function WF:AlsoHereList()
     local s = self:Shown()
     local g = self.guide
     if not (s and g and s.area) then return nil end
     local seen, out = {}, {}
     local mainID = s.q and self:QID(s)
     if mainID then seen[mainID] = true end
-    for _, st in ipairs(g.steps) do
-        if st ~= s and st.area == s.area and st.t == "do" and visible(self, st) then
+    for i, st in ipairs(g.steps) do
+        if st ~= s and st.area == s.area and st.t == "do" and visible(self, st) and not self.manual[key(g, i)] then
             local id = self:QID(st)
             if id and not seen[id] and inLog(id) and not ready(id) then
                 seen[id] = true
                 local lines = self:ObjectiveLines(id)
-                if lines then out[#out + 1] = "|cffffd100" .. (st.name or "Quest") .. "|r\n" .. lines end
+                if lines then out[#out + 1] = { index = i, name = st.name or "Quest", lines = lines } end
             end
         end
     end
     if #out == 0 then return nil end
+    return out
+end
+
+function WF:AlsoHere()
+    local list = self:AlsoHereList()
+    if not list then return nil end
+    local out = {}
+    for _, e in ipairs(list) do out[#out + 1] = "|cffffd100" .. e.name .. "|r\n" .. e.lines end
     return table.concat(out, "\n")
+end
+
+-- Tick off any step of the current chapter by hand (used by clicking a
+-- quest listed under "While you're here").
+function WF:MarkStep(i)
+    local g = self.guide
+    if not (g and g.steps[i]) then return end
+    self.manual[key(g, i)] = true
+    self:Refresh()
+end
+
+-- A name for "this step of this chapter", for remembering what was ticked.
+function WF:StepKey(i)
+    return self.guide and i and key(self.guide, i) or nil
 end
 
 -- True if the guide knows where this quest is picked up ("accept") or
