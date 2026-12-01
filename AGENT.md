@@ -61,3 +61,9 @@ otherwise in an issue.
 - Only Maraudon has an inside walkthrough. Next: whichever dungeon the owner
   is about to run.
 - Hand-check starting zones against a public walkthrough, one per run.
+
+## Publishing
+
+GitHub (`blakesteadham/Wayfarer`) must always hold the build that is installed
+on Blake's PC. After every install, run `scripts/ship.sh "what changed"`. It
+refuses to push an addon with a Lua syntax error or a version mismatch.
