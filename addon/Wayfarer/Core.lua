@@ -21,7 +21,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.23.0"
+WF.version = "0.23.1"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))
@@ -918,6 +918,10 @@ function WF:IsDone(g, i)
         -- pick-ups back in town are behind you. Go straight to what can be
         -- done here and the run itself. (Nothing is ticked off for good.)
         local here = self:AtDungeon(g)
+        -- Already run (and not chosen again from settings): the question,
+        -- the pick-ups and the run itself are over. What you still carry
+        -- from it is handed in as after any run.
+        if not g.pinned and not here and self:DungeonRan(g) and g.runStep and i <= g.runStep then return true end
         if i == g.gate and not self.manual[gk] and not here and not g.pinned and self:PastDungeon(g) then return true end
         if i == g.gate then return self.manual[gk .. ":run"] or here or false end
         if here and not self.manual[gk] and g.runStep and i < g.runStep and step.t == "accept" then return true end
@@ -1072,6 +1076,46 @@ function WF:Behind(g)
     return g.endLv and UnitLevel("player") >= g.endLv + 1 or false
 end
 
+-- Place names compared loosely: lower case, without a leading "The".
+local function plain(s)
+    s = (s or ""):lower():gsub("^the ", "")
+    return s
+end
+
+-- Dungeons this character has run. Two kinds of evidence:
+-- a boss kill seen inside the place (remembered from now on), or one of the
+-- dungeon's own quests already handed in (which also covers runs made
+-- before the addon kept track, and runs made without the guide).
+function WF:NoteDungeonRun()
+    if not self.char or not (IsInInstance and IsInInstance()) then return end
+    local name = try(GetInstanceInfo)
+    if type(name) ~= "string" or (issecretvalue and issecretvalue(name)) then return end
+    self.char.ran = self.char.ran or {}
+    self.char.ran[plain(name)] = true
+end
+
+function WF:DungeonRan(g)
+    local now = GetTime and GetTime() or 0
+    if g.ranT and now - g.ranT < 3 then return g.ranV end
+    local v = false
+    local gate = g.gate and g.steps[g.gate]
+    local name = gate and gate.name and plain(gate.name)
+    local ran = self.char and self.char.ran
+    if name and ran then
+        for k in pairs(ran) do
+            if k == name or k:find(name, 1, true) or name:find(k, 1, true) then v = true break end
+        end
+    end
+    if not v then
+        for _, st in ipairs(g.steps) do
+            -- a hand-in that belongs to the run itself, not a pick-up errand
+            if st.t == "turnin" and st.after and st.q and not st.cut and turnedIn(st.q) then v = true break end
+        end
+    end
+    g.ranT, g.ranV = now, v
+    return v
+end
+
 -- A dungeon stop is past once you are four levels over the level the route
 -- meant you to run it at (the level in its name).
 function WF:PastDungeon(g)
@@ -1138,10 +1182,6 @@ end
 
 -- Are you at (or in) this chapter's dungeon? Judged by the place names the
 -- game shows, which work in caves where it gives no map position.
-local function plain(s)
-    s = (s or ""):lower():gsub("^the ", "")
-    return s
-end
 function WF:AtDungeon(g)
     local gate = g.gate and g.steps[g.gate]
     local name = gate and gate.name and plain(gate.name)

@@ -252,11 +252,15 @@ ev:SetScript("OnEvent", function(_, event, ...)
     local a, b, _, _, e5 = ...
     WF.safe(function()
         if event == "ENCOUNTER_END" then
+            -- Any boss killed in any dungeon: remember that this character
+            -- has run the place, so its stop in the route counts as done.
+            if e5 == 1 then WF:NoteDungeonRun() end
             if WF.dng then
                 note(WF, "encounter", tostring(b) .. "|" .. tostring(e5))
                 if e5 == 1 then WF:DungeonBossDead(b) end
             end
         elseif event == "BOSS_KILL" then
+            WF:NoteDungeonRun()
             if WF.dng then WF:DungeonBossDead(b) end
         elseif event == "PLAYER_TARGET_CHANGED" or event == "PLAYER_REGEN_ENABLED" then
             lookAt(WF, "target")
