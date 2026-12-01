@@ -27,10 +27,21 @@ rm -rf addon/Wayfarer && cp -r "$ADDON" addon/Wayfarer
 cp /home/claude/tools/qdb/*.py tools/qdb/ 2>/dev/null || true
 cp /home/claude/tools/*.js tools/sim/ 2>/dev/null || true
 git add -A
-if git diff --cached --quiet; then echo "nothing changed since the last push"; exit 0; fi
+if git diff --cached --quiet; then
+  echo "nothing changed since the last push"
+  if ! git rev-parse -q --verify "refs/tags/$VER" >/dev/null; then git tag "$VER" && git push -q origin "$VER" && echo "tagged $VER: release building on GitHub"; fi
+  exit 0
+fi
 git commit -q -m "Wayfarer $VER: $MSG
 
 Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01P7vJpiBNN9e7dVyadmRKyy"
 git push -q origin main
 echo "pushed $VER ($(git rev-parse --short HEAD))"
+# 4. a tag per version: GitHub then builds the release zip that addon
+#    managers install (.github/workflows/release.yml)
+if git rev-parse -q --verify "refs/tags/$VER" >/dev/null; then
+  echo "tag $VER already exists: bump the version to publish a new release"
+else
+  git tag "$VER" && git push -q origin "$VER" && echo "tagged $VER: release building on GitHub"
+fi

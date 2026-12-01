@@ -1,0 +1,26 @@
+# When a version tag (e.g. 0.22.2) is pushed, publish a GitHub release with
+# Wayfarer.zip attached. Addon managers that install from GitHub (Slashplayed's
+# "Add from GitHub" and the like) take the latest release's zip; they do not
+# build from source. The zip holds one top-level folder, Wayfarer, ready for
+# Interface/AddOns, and the tag equals the version in Wayfarer.toc.
+name: release
+on:
+  push:
+    tags: ['[0-9]*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag matches the addon's version
+        run: |
+          ver=$(grep -m1 '^## Version:' addon/Wayfarer/Wayfarer.toc | sed 's/.*: *//' | tr -d '\r')
+          test "$ver" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME but Wayfarer.toc says $ver"; exit 1; }
+      - name: Build Wayfarer.zip
+        run: cd addon && zip -r ../Wayfarer.zip Wayfarer
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" Wayfarer.zip --title "Wayfarer $GITHUB_REF_NAME" --generate-notes
