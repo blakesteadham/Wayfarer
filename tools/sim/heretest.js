@@ -11,7 +11,7 @@ const set = (k, v) => { lua.lua_pushstring(L, to_luastring(v)); lua.lua_setgloba
 files.forEach((f, i) => set('SRC' + i, fs.readFileSync(W + f, 'utf8')));
 set('FILES', files.join(','));
 set('P_RACE', race); set('P_CLASS', cls); set('P_FACTION', faction); set('P_LEVEL', startLevel || '1'); set('RUN', process.env.RUN || ''); set('LEFT', process.env.LEFT || ''); set('PIN', process.env.PIN || ''); set('NAME', process.env.NAME || ''); set('VERBOSE', verbose || '');
-set('SUB', process.env.HERE || ''); set('ZONES', process.env.ZONES || ''); set('ACCEPT', process.env.ACCEPT || ''); set('DONEQ', process.env.DONEQ || ''); set('LOGQ', process.env.LOGQ || '');
+set('SUB', process.env.HERE || ''); set('ZONES', process.env.ZONES || ''); set('ACCEPT', process.env.ACCEPT || ''); set('READYQ', process.env.READYQ || ''); set('MANUAL', process.env.MANUAL || ''); set('DONEQ', process.env.DONEQ || ''); set('LOGQ', process.env.LOGQ || '');
 const src = `
 unpack = unpack or table.unpack
 loadstring = loadstring or load
@@ -95,6 +95,8 @@ local function replan()
 end
 for q in DONEQ:gmatch("%d+") do completed[tonumber(q)] = true end
 for q in LOGQ:gmatch("%d+") do log[tonumber(q)] = "open" end
+for q in READYQ:gmatch("%d+") do log[tonumber(q)] = "done" end
+for k in MANUAL:gmatch("[^,]+") do WF.manual[k] = true end
 replan()
 local function show(label) out(label .. " -> [" .. tostring(WF.guide and WF.guide.title) .. "] " .. tostring(WF.step and WF.step.text) .. "\\n") end
 local zone, clock = "", 100

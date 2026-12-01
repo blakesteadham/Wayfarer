@@ -21,7 +21,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.22.2"
+WF.version = "0.23.0"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))
@@ -883,7 +883,12 @@ function WF:PinChapter(k)
             self:Print("You are on " .. (g.title or k) .. ". The automatic route picks up again when it is finished.")
         end
     else
-        self:Print("Back on the automatic route.")
+        -- Start the automatic route from where the character really is.
+        self.char.cur = nil
+        self.adoptNow = true
+        self:Refresh()
+        if self.UpdateText then self:UpdateText() end
+        self:Print("Back on the automatic route" .. (self.guide and self.guide.title and (": " .. self.guide.title) or "") .. ".")
     end
 end
 
@@ -913,11 +918,20 @@ function WF:IsDone(g, i)
         -- pick-ups back in town are behind you. Go straight to what can be
         -- done here and the run itself. (Nothing is ticked off for good.)
         local here = self:AtDungeon(g)
+        if i == g.gate and not self.manual[gk] and not here and not g.pinned and self:PastDungeon(g) then return true end
         if i == g.gate then return self.manual[gk .. ":run"] or here or false end
         if here and not self.manual[gk] and g.runStep and i < g.runStep and step.t == "accept" then return true end
         local carried = (step.t == "turnin" and step.q and inLog(step.q) and ready(step.q))
             or (step.post and step.q and inLog(step.q) and self:OthersDone(step.q, step.objText or ""))
-        if self.manual[gk] and not carried then return true end -- passed on
+        -- Passed on, or well past its level without having chosen to run
+        -- it: the stop is over. A hand-in you still carry from it shows
+        -- only while you are in the zone where it is handed in; it never
+        -- pulls the route back to the dungeon.
+        local over = self.manual[gk] or (not g.pinned and not self.manual[gk .. ":run"] and self:PastDungeon(g))
+        if over then
+            local zone = GetRealZoneText and GetRealZoneText() or ""
+            if not (carried and zone ~= "" and step.zone == zone) then return true end
+        end
         if step.after and not carried then return true end      -- shown under the run step, never alone
         -- The run is over: nothing left to pick up or prepare for it.
         if g.runStep and i < g.runStep and self.manual[key(g, g.runStep)] then return true end
@@ -1056,6 +1070,36 @@ function WF:Behind(g)
         g.endLv = tonumber(b) or (t:find("side trip", 1, true) and g.levels and g.levels[2]) or false
     end
     return g.endLv and UnitLevel("player") >= g.endLv + 1 or false
+end
+
+-- A dungeon stop is past once you are four levels over the level the route
+-- meant you to run it at (the level in its name).
+function WF:PastDungeon(g)
+    if g.runLv == nil then
+        local t = (g.titles and self.home and g.titles[self.home]) or g.title or ""
+        g.runLv = tonumber(t:match("around level ([%d.]+)$")) or false
+    end
+    return g.runLv and UnitLevel("player") >= g.runLv + 4 or false
+end
+
+-- The zone chapter you are in the middle of, judged by your quest log: the
+-- one you carry the most quests from (two at least). Zones behind you and
+-- dungeon stops do not count.
+function WF:ChapterInProgress()
+    local best, bestN
+    for _, g in ipairs(self.chapters or {}) do
+        if g.gen and not g.dungeon and not g.loose and not self:Behind(g) then
+            local n, seen = 0, {}
+            for _, st in ipairs(g.steps) do
+                if st.q and not st.cut and not seen[st.q] and (st.t == "turnin" or st.t == "do") and inLog(self:QID(st)) then
+                    seen[st.q] = true
+                    n = n + 1
+                end
+            end
+            if n >= 2 and (not bestN or n > bestN) then best, bestN = g, n end
+        end
+    end
+    return best, bestN
 end
 
 -- You took a quest that belongs to another zone chapter in your route:
@@ -1205,7 +1249,17 @@ function WF:Refresh()
         local flying = UnitOnTaxi and UnitOnTaxi("player")
         local look = self.adoptNow and zone ~= "" and not flying
         if look then self.adoptNow = nil end
-        if look and not pinned and not here
+        local mid = look and not pinned and not here and self.char and self:ChapterInProgress()
+        if mid then
+            -- What you are in the middle of comes first: your quest log says
+            -- which zone you are working on, wherever you happen to stand.
+            self.char.cur = mid.key
+            self.skippedQ = {}
+            if find(front(mid)) ~= mid then
+                self.char.cur = nil
+                find(front(here or cur))
+            end
+        elseif look and not pinned and not here
             and self.step and ((self.step.zone and self.step.zone ~= zone) or self.step.gate) and self.char then
             local lvl = UnitLevel("player")
             local before, beforeI, beforeG = self.step, self.stepIndex, self.guide
@@ -1807,7 +1861,7 @@ end
 -- A small picture of what the arrow is doing, kept in saved variables on
 -- every reload or exit, so a problem can be read afterwards without anyone
 -- having to save a report first.
-function WF:Snapshot(distText)
+function WF:LiveRecord(distText)
     if not self.db then return end
     local r = self:Route()
     local legs = {}
@@ -1831,7 +1885,10 @@ function WF:Snapshot(distText)
         self.guide and tostring(self.guide.title) or "none", s and tostring(s.zone) or "-", s and s.zone and tostring(self:ZoneID(s.zone)) or "-",
         tostring(map), tostring(info and info.name), tostring(info and info.parentMapID), tostring(c1),
         n1 and math.floor(n1) or "-", w1 and math.floor(w1) or "-", #legs > 0 and table.concat(legs, " > ") or "none",
-        tostring(IsInInstance and IsInInstance()) .. " | subzone " .. tostring(GetSubZoneText and GetSubZoneText()) .. " | at dungeon " .. tostring(self.hereKey) .. " | settled in " .. tostring(self.char and self.char.cur))
+        tostring(IsInInstance and IsInInstance()) .. " | " .. tostring(s and s.t) .. " q" .. tostring(s and s.q)
+            .. (s and s.q and ((inLog(s.q) and " in log" or " not in log") .. (ready(s.q) and " ready" or "")) or "")
+            .. " lvl " .. tostring(UnitLevel("player")) .. " key " .. tostring(self.guide and self.guide.key)
+            .. " pin " .. tostring(self.char and self.char.pin) .. " | subzone " .. tostring(GetSubZoneText and GetSubZoneText()) .. " | at dungeon " .. tostring(self.hereKey) .. " | settled in " .. tostring(self.char and self.char.cur))
     -- keep a line only when the picture changed (ignoring the clock)
     local key = line:sub(16):gsub("cont %S+ %S+,%S+ |", ""):gsub("%d+ yd", "yd"):gsub("raw pos %S+ ", "")
     if key ~= self.liveKey then
@@ -1936,6 +1993,7 @@ ev:RegisterEvent("PLAYER_LEVEL_UP")
 pcall(ev.RegisterEvent, ev, "PLAYER_XP_UPDATE")
 ev:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 pcall(ev.RegisterEvent, ev, "ZONE_CHANGED")
+pcall(ev.RegisterEvent, ev, "PLAYER_LOGOUT")
 pcall(ev.RegisterEvent, ev, "ZONE_CHANGED_INDOORS")
 pcall(ev.RegisterEvent, ev, "SUPER_TRACKING_CHANGED")
 pcall(ev.RegisterEvent, ev, "QUEST_WATCH_LIST_CHANGED")
@@ -1969,6 +2027,13 @@ ev:SetScript("OnEvent", WF.safe(function(_, event, ...)
     end
     if not WF.db then return end
     if event == "QUEST_ACCEPTED" then WF.safe(WF.SettleByQuest)(WF, ...) end
+    if event == "PLAYER_LOGOUT" then
+        -- Leaving or reloading: keep a picture of the character (level,
+        -- place, quest log, finished quests) so a routing problem can be
+        -- replayed afterwards exactly as it was.
+        pcall(WF.Snapshot, WF)
+        return
+    end
     if event == "PLAYER_ENTERING_WORLD" then
         WF:LoadChar()
         WF.guide = WF:PickGuide()

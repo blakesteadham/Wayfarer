@@ -312,7 +312,7 @@ local function onUpdate(f, elapsed)
     f.snapT = (f.snapT or 0) + elapsed
     if f.snapT > 3 then
         f.snapT = 0
-        WF:Snapshot(f.dist and f.dist:GetText())
+        WF:LiveRecord(f.dist and f.dist:GetText())
     end
     local holder = f.arrow
     if holder.bounce then
