@@ -66,7 +66,8 @@ otherwise in an issue.
 
 GitHub (`blakesteadham/Wayfarer`) must always hold the build that is installed
 on Blake's PC. After every install, run `scripts/ship.sh "what changed"`. It
-refuses to push an addon with a Lua syntax error or a version mismatch. It
-also tags the version, and GitHub then publishes a release with `Wayfarer.zip`
-attached. That release is what Blake's phone (Slashplayed, "Add from GitHub")
-installs, so **every change that should reach the phone needs a version bump**.
+refuses to push an addon with a Lua syntax error or a version mismatch.
+
+Releases: version tags cannot be pushed from Claude's workspace (policy). A
+release is made when Blake pushes or creates the tag himself;
+`.github/workflows/release.yml` then attaches `Wayfarer.zip`.
