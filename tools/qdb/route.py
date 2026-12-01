@@ -32,11 +32,15 @@ ZONES = {
     405: ('Desolace', 'K'), 357: ('Feralas', 'K'), 440: ('Tanaris', 'K'), 490: ("Un'Goro Crater", 'K'),
     361: ('Felwood', 'K'), 618: ('Winterspring', 'K'), 16: ('Azshara', 'K'), 15: ('Dustwallow Marsh', 'K'),
     400: ('Thousand Needles', 'K'), 17: ('The Barrens', 'K'), 14: ('Durotar', 'K'), 215: ('Mulgore', 'K'),
-    1377: ('Silithus', 'K'), 16651: ("Shen'dralas", 'K'),
+    1377: ('Silithus', 'K'), 16651: ("Shen'dralas", 'K'), 616: ('Mount Hyjal', 'K'),
     16593: ('Zephras Isle', 'X'),
     1519: ('Stormwind City', 'EK'), 1537: ('Ironforge', 'EK'), 1657: ('Darnassus', 'K'),
     1637: ('Orgrimmar', 'K'), 1638: ('Thunder Bluff', 'K'), 1497: ('Undercity', 'EK'),
 }
+# Blake: Mount Hyjal should start around level 57.
+START_AT = {616: 57}
+SCARCE_LOG = []
+SCARCE = int(__import__('os').environ.get('SCARCE', '8'))
 CITIES = {1519, 1537, 1657, 1637, 1638, 1497}
 # Starting zones belong to the races that begin there.
 HOME = {
@@ -61,6 +65,7 @@ DUNGEONS = [
     ('Blackrock Spire', [1583], 55, 60, 'AH'), ('Stratholme', [2017], 58, 60, 'AH'),
     ('Scholomance', [2057], 58, 60, 'AH'), ("Shaper's Terrace", [16985], 58, 60, 'AH'),
 ]
+WINDOW = int(__import__("os").environ.get("WINDOW", "3"))
 DUNGEON_OF = {a: d for d in DUNGEONS for a in d[1]}
 DUNGEON_AREAS = set(DUNGEON_OF) - {133, 25}
 
@@ -195,6 +200,17 @@ def targets(q):
         where = {z: dense(p) for z, p in spawns(n).items()}
         # A friendly NPC as an objective is someone to speak to, not a kill.
         verb = 'Talk to ' if isinstance(n.get('friendlyToFaction'), str) and n.get('friendlyToFaction') else 'Kill '
+        # Not a creature at all: an invisible marker the game uses to credit
+        # "place this here" or "go there" objectives. The spot is real; there
+        # is nobody to talk to or kill. Name the quest, and tie the step to
+        # the objective by its number so it ticks off when that part is done.
+        if re.fullmatch(r'(kill )?credit|.*\b(kill credit|quest credit|credit bunny|bunny)\b.*', str(n.get('name') or ''), re.I):
+            slot0 = slot(obj, 0) or []
+            only0 = not (slot(obj, 1) or slot(obj, 2))
+            k = slot0.index(entry) + 1
+            out.append(('%s: do it at this spot (part %d of %d)' % (q.get('name'), k, len(slot0)),
+                        ('#%d' % k) if only0 else None, where, False, ids))
+            continue
         out.append((verb + str(n.get('name')), named(entry) or n.get('name'), where, elite(ids), ids))
     for entry in (slot(obj, 1) or []):
         ids = ints(entry[0] if isinstance(entry, list) else entry)[:1]
@@ -280,7 +296,37 @@ for qid, q in Q.items():
         zs = [z for t in x.targets for z in t[2]]
         if zs and all(z in DUNGEON_OF for z in zs): x.dungeon = DUNGEON_OF[zs[0]]
     x.elite = bool(x.targets) and any(t[3] for t in x.targets) and not x.dungeon
+    # Quests that hang on a drop from a handful of mobs are a wait, not a
+    # quest: too few to kill and no telling how rarely it drops. (Blake, Searing
+    # Gorge: five Dark Iron Steamsmiths for the Smithing Tuyere.) The data has
+    # no drop rates, so the number of places the droppers stand is the test.
+    x.scarce = None
+    if not x.dungeon:
+        need = [(i, 'to start it') for i in ints((q.get('startedBy') or [None, None, None])[2] if len(q.get('startedBy') or []) > 2 else None)]
+        for entry in (slot(q.get('objectives'), 2) or []):
+            ids = ints(entry[0] if isinstance(entry, list) else entry)[:1]
+            if ids and ids[0] != num(q.get('sourceItemId')): need.append((ids[0], 'to finish it'))
+        for item, why in need:
+            it = I.get(str(item))
+            if not it: continue
+            mobs = sum(len(p) for nid in ints(it.get('npcDrops')) if str(nid) in N for p in spawns(N[str(nid)]).values())
+            objs = sum(len(p) for oid in ints(it.get('objectDrops')) if str(oid) in O for p in spawns(O[str(oid)]).values())
+            if it.get('vendors') or objs >= 3 or (mobs == 0 and objs == 0): continue
+            if why == 'to start it':
+                # a quest that only starts once a mob drops its item: either a
+                # chance drop, or one named mob that may not be up
+                if mobs:
+                    x.scarce = '%s has to drop from a mob before the quest even starts' % it.get('name')
+                    break
+                continue
+            # One spawn is a named mob carrying the thing: a normal quest.
+            if mobs + objs <= 1: continue
+            if mobs + objs < SCARCE:
+                x.scarce = '%s drops from only %d spawns' % (it.get('name'), mobs + objs)
+                break
+    if x.scarce: x.elite = True
     QUESTS[x.id] = x
+    if x.scarce: SCARCE_LOG.append((x.id, x.name, x.scarce))
 
 
 def giver_in(x, zone):
@@ -328,7 +374,9 @@ def bands(levels):
     if not lv: return []
     out, start = [], lv[0]
     lo, hi = lv[0], lv[-1]
-    n = max(1, round((hi - lo + 1) / 8.0))
+    # Zones whose quests spread over ten levels or more are two visits, not
+    # one: otherwise you arrive able to do a handful and outgrow the rest.
+    n = max(1, round((hi - lo + 1) / 6.5))
     size = math.ceil((hi - lo + 1) / n)
     return [(lo + i * size, min(hi, lo + (i + 1) * size - 1)) for i in range(n)]
 
@@ -358,9 +406,25 @@ def plan(side):
         lv = trim([x.ql for x in qs])
         if len(lv) < (3 if zone in CITIES else 5): continue
         made = []
-        for lo, hi in bands(lv):
-            n = sum(1 for l in lv if lo <= l <= hi)
-            if n >= 3: made.append(dict(zone=zone, lo=lo, hi=hi, cont=cont, races=home, name=zname))
+        cut = [[lo, hi, sum(1 for l in lv if lo <= l <= hi)] for lo, hi in bands(lv)]
+        # A visit with only a few quests is not worth its own trip: fold it
+        # into the neighbouring visit to the same zone.
+        while True:
+            # never into a visit more than twelve levels wide
+            ok = [(cut[i][2], i, j) for i in range(len(cut)) if cut[i][2] < 9
+                  for j in (i - 1, i + 1) if 0 <= j < len(cut)
+                  and max(cut[i][1], cut[j][1]) - min(cut[i][0], cut[j][0]) + 1 <= 12]
+            if not ok: break
+            _, i, j = min(ok, key=lambda t: (t[0], -cut[t[2]][2]))
+            a, b = min(i, j), max(i, j)
+            cut[a:b + 1] = [[cut[a][0], cut[b][1], cut[a][2] + cut[b][2]]]
+        for lo, hi, n in cut:
+            if n >= 3:
+                inb = sorted(l for l in lv if lo <= l <= hi)
+                # "at": the level this visit really starts paying off, the
+                # point a quarter of the way into its quests. A zone is placed
+                # in the route by this, not by its single lowest quest.
+                made.append(dict(zone=zone, lo=lo, hi=hi, cont=cont, races=home, name=zname, at=inb[len(inb) // 4]))
         for i, ch in enumerate(made):
             # pool limits: no gaps between a zone's bands
             ch['plo'] = -1 if i == 0 else ch['lo'] - 5
@@ -619,6 +683,85 @@ def walkthroughs(ch):
             steps.insert(idx + k, ('do', qid, az, x, y, text, ot, True))
 
 
+
+# ---------------------------------------------------------------------------
+# "Start at level X, takes you to about level Y" for every chapter.
+# Quest rewards are the dataset's own Forever XP table. Experience per level
+# is the classic formula, and the level penalty on rewards is the one the
+# dataset's authors use. Kills are an allowance (eight same-level kills per
+# kill-or-collect step; a dungeon run as about 67 solo kills' worth), so the
+# result is an estimate and is worded as one.
+# ---------------------------------------------------------------------------
+def load_xp():
+    import os
+    out = {}
+    for base in (os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), 'questiedb'),
+                 os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), '..', 'data', 'questiedb')):
+        d = os.path.join(base, 'support', 'Forever', 'QuestXP')
+        if not os.path.isdir(d): continue
+        for fn in ('xpDB-classic.lua', 'xpDB-traces.lua'):  # play traces last: they are what the game really gave
+            p = os.path.join(d, fn)
+            if not os.path.exists(p): continue
+            for m in re.finditer(r'\[(\d+)\]\s*=\s*\{\s*(-?\d+)\s*,\s*(\d+)\s*\}', open(p, encoding='utf-8', errors='replace').read()):
+                if int(m.group(2)) > 0 and int(m.group(3)) > 0:
+                    out[int(m.group(1))] = (int(m.group(2)), int(m.group(3)))
+        break
+    return out
+
+QXP = load_xp()
+_by_level = collections.defaultdict(list)
+for _l, _x in QXP.values(): _by_level[_l].append(_x)
+XP_TYPICAL = {l: sorted(v)[len(v) // 2] for l, v in _by_level.items()}
+
+def xp_to_next(L):
+    diff = 0 if L <= 28 else 1 if L == 29 else 3 if L == 30 else 6 if L == 31 else 5 * (L - 30)
+    return int(round((8 * L + diff) * (45 + 5 * L) / 100.0)) * 100
+
+def scaled(xp, ql, L):
+    return xp * max(1, min(10, 2 * (ql - L) + 20)) / 10.0
+
+def level_span(ch, begin=None):
+    accepts = [QUESTS[s[1]] for s in ch['steps'] if s[0] == 'accept' and s[1] in QUESTS]
+    if ch.get('dungeon'):
+        start = ch['lo']
+        if accepts:
+            rl = sorted(x.rl for x in accepts)
+            start = max(start, min(ch['hi'], rl[(len(rl) * 6) // 10]))
+    elif ch['lo'] <= 1:
+        start = 1
+    else:
+        rl = sorted(x.rl for x in accepts) or [ch['lo']]
+        start = max(rl[min(len(rl) - 1, (len(rl) * 6) // 10)], ch['at'] - 2, 1)
+    if begin is not None: start = begin
+    L, frac, known, guessed = int(start), start - int(start), 0, 0
+    def gain(xp):
+        nonlocal L, frac
+        while xp > 0 and L < 60:
+            need = xp_to_next(L) * (1 - frac)
+            if xp >= need: xp -= need; L += 1; frac = 0.0
+            else: frac += xp / xp_to_next(L); xp = 0
+    for s in ch['steps']:
+        x = QUESTS.get(s[1]) if isinstance(s[1], int) else None
+        if s[0] == 'turnin' and x:
+            if x.id in QXP: ql, xp = QXP[x.id]; known += 1
+            else: ql, xp = x.ql, XP_TYPICAL.get(x.ql, 0); guessed += 1
+            gain(scaled(xp, ql, L))
+        elif s[0] == 'do' and x and s[5] and re.search(r'\b(Kill|Collect)\b', s[5]):
+            gain(scaled(8 * (45 + 5 * x.ql), x.ql, L))
+        elif s[0] == 'note' and len(s) > 3 and s[3] == 'run':
+            gain(67 * (45 + 5 * L))
+    return start, L + frac, known, guessed
+
+def half(v):
+    v = round(v * 2) / 2.0
+    return ('%d' % v) if v == int(v) else ('%d.5' % int(v))
+
+def level_words(start, end):
+    a, b = half(start), half(min(end, 60))
+    if a == b: return 'level %s, a short stop' % a
+    return 'level %s to %s' % (a, b)
+
+
 def lua(s):
     return '"' + str(s).replace('\\', '\\\\').replace('"', '\\"').replace('\n', ' ') + '"'
 
@@ -635,6 +778,14 @@ def emit(side, chapters, path):
            'local function S(t, q, az, x, y, text, objText, area)',
            '    return { t = t, q = q, az = az, x = x, y = y, text = text, objText = objText, area = area }',
            'end', '']
+    # Every flight master this side can use, so the addon can send you by
+    # air to the start of a chapter instead of pointing across the map.
+    fms = []
+    for zone in sorted(FLIGHT):
+        if zone not in ZONES: continue
+        for nid, nm, f, pt in FLIGHT[zone]:
+            if side[0] in f: fms.append('    { az = %d, x = %s, y = %s, name = %s },' % (zone, fmt(pt[0]), fmt(pt[1]), lua(nm)))
+    out += ['WF:AddFlightMasters(%s, {' % lua(side)] + fms + ['})', '']
     for ch in chapters:
         if not ch['steps']: continue
         out.append('WF:AddGuide({')
@@ -644,6 +795,8 @@ def emit(side, chapters, path):
         if ch.get('races'): out.append('    races = { %s },' % ', '.join('%s = true' % r for r in ch['races']))
         if ch.get('dungeon'): out.append('    dungeon = true,')
         out.append('    title = %s,' % lua(ch['title']))
+        if ch.get('titles'): out.append('    titles = { EK = %s, K = %s },' % (lua(ch['titles'].get('EK', ch['title'])), lua(ch['titles'].get('K', ch['title']))))
+        if 'from' in ch: out.append('    from = %d, to = %s,' % (ch['from'], fmt(ch['to'])))
         out.append('    steps = {')
         # Objectives close together share an "area", so the window can list
         # the other quests you can work on in the same spot.
@@ -662,6 +815,10 @@ def emit(side, chapters, path):
                     lua(s[1]), lua(s[2]), 'gate = true' if s[3] == 'gate' else 'run = true', lua(ch['key'])))
                 continue
             t, qid, az, x, y, text, objtext, multi = s
+            if t == 'post':
+                out.append('        { t = "do", q = %d, post = true, az = %d, x = %s, y = %s, objText = %s, text = %s },' % (
+                    qid, az, fmt(x), fmt(y), lua(objtext), lua(text)))
+                continue
             if t == 'goto':
                 out.append('        { t = "goto", needq = %d, az = %d, x = %s, y = %s, r = 15, text = %s },' % (qid, az, fmt(x), fmt(y), lua(text)))
                 continue
@@ -694,11 +851,29 @@ for side in ('Alliance', 'Horde'):
     chapters = plan(side)
     home_cont = 'EK' if side == 'Alliance' else 'K'
     def order(home):
-        def key(ch):
-            tier = 0 if ch['races'] else 1 + ch['lo'] // 10
-            c = ch['cont']
-            return (tier, 0 if c == home else 1, ch['lo'], ch['name'])
-        return sorted(chapters, key=key)
+        """Starting zones first. After that always the visit whose quests come
+        into level next; among visits within two levels of each other, stay on
+        the continent you are already on rather than sailing back and forth."""
+        start = sorted((c for c in chapters if c['races']), key=lambda c: (0 if c['cont'] == home else 1, c['lo'], c['name']))
+        rest = [c for c in chapters if not c['races']]
+        out, cur = list(start), home
+        while rest:
+            m = min(c['at'] for c in rest)
+            nxt = min((c for c in rest if c["at"] <= m + WINDOW),
+                      key=lambda c: (0 if c['cont'] == cur else 1, c['at'], c['lo'], c['name']))
+            rest.remove(nxt)
+            out.append(nxt)
+            cur = nxt['cont']
+        # Zones asked for at a set point in the route, whatever their quest
+        # levels would suggest: put in front of the first visit on the same
+        # continent that would otherwise start about there.
+        for zone, lvl in START_AT.items():
+            for c in [c for c in out if c['zone'] == zone and not c['races']]:
+                out.remove(c)
+                i = next((i for i, o in enumerate(out) if not o['races'] and o['cont'] == c['cont'] and o['at'] >= lvl - 1),
+                         next((i for i, o in enumerate(out) if not o['races'] and o['at'] >= lvl - 1), len(out)))
+                out.insert(i, c)
+        return out
     canon = order(home_cont)
     other = order('K' if home_cont == 'EK' else 'EK')
     for i, ch in enumerate(canon): ch['ordEK' if home_cont == 'EK' else 'ordK'] = i + 1
@@ -723,7 +898,7 @@ for side in ('Alliance', 'Horde'):
         ch['key'] = 'G-%s-%d-%d' % (side[0], ch['zone'], ch['lo'])
         ch['title'] = '%s (%d-%d)' % (ch['name'], ch['lo'], ch['hi'])
         nq = len({s[1] for s in ch['steps'] if s[0] == 'accept'})
-        report.append('%-9s %-28s %2d-%2d  %3d quests %3d steps  fp %d inn %d %s' % (side, ch['name'], ch['lo'], ch['hi'], nq, len(ch['steps']),
+        report.append('%-9s %-28s %2d-%2d at %2d %s %3d quests %3d steps  fp %d inn %d %s' % (side, ch['name'], ch['lo'], ch['hi'], ch['at'], ch['cont'], nq, len(ch['steps']),
             sum(1 for s in ch['steps'] if s[0] == 'fp'), sum(1 for s in ch['steps'] if s[0] == 'home'), ','.join(ch['races'] or [])))
     # Dungeon stops
     for name, areas, lo, hi, who_ in DUNGEONS:
@@ -760,14 +935,20 @@ for side in ('Alliance', 'Horde'):
         # can do it alone with the arrow, and a dungeon group may not wait
         # for it. Only objectives the game tracks by name, so each step can
         # tick itself off.
-        outside = []
+        outside, posts = [], []
         for x in have:
             for t in x.targets:
                 where = {z: pt for z, pt in t[2].items()}
                 if not where or not t[1]: continue
                 if any(z in DUNGEON_OF or pt is None for z, pt in where.items()): continue
-                # The NPC you hand in to is the end of the quest, not a first step.
-                if any(kind == 'npc' and i in t[4] for kind, i, _, _ in x.enders): continue
+                # The NPC you hand in to is the end of the quest, not a first
+                # step: that part comes after the run (use what you found on them).
+                if any(kind == 'npc' and i in t[4] for kind, i, _, _ in x.enders):
+                    zp = next((z for z in where if z in ZONES), None)
+                    if zp is not None:
+                        posts.append(('post', x.id, zp, where[zp][0], where[zp][1],
+                                      'After the run, in %s: go to %s for the last part' % (ZONES[zp][0], t[0].split(' ', 1)[-1].replace('to ', '', 1) if t[0].startswith('Talk') else t[0].split(' ', 1)[-1]), t[1], True))
+                    continue
                 z = next((z for z in where if z in ZONES), None)
                 if z is None: continue
                 outside.append((z, where[z], ('do', x.id, z, where[z][0], where[z][1],
@@ -819,6 +1000,7 @@ for side in ('Alliance', 'Horde'):
         extra = have
         for x in sorted(have, key=lambda x: x.id):
             steps.append(('do', x.id, None, None, None, x.text or ('Complete ' + x.name), None, None))
+        steps += posts
         for x in sorted(have, key=lambda x: x.id):
             ez = [(z, ender_in(x, z)) for z in ender_zones(x)]
             ez = [(z, e) for z, e in ez if e]
@@ -832,10 +1014,40 @@ for side in ('Alliance', 'Horde'):
         for k in ('ordEK', 'ordK'):
             # right after the first chapter that takes you into its level range
             seq = sorted((c for c in chapters if not c.get('dungeon') and not c['races']), key=lambda c: c[k])
-            anchor = next((c for c in seq if c['hi'] >= lo + 2), seq[-1])
+            # A dungeon stop comes straight after the first zone visit that
+            # brings you into its level range, so none is passed by.
+            anchor = next((c for c in seq if c['at'] >= lo), seq[-1])
             ch[k] = anchor[k]
         chapters.append(ch)
         report.append('%-9s Dungeon %-20s %2d-%2d  %3d quests, %d steps outside the portal' % (side, name, lo, hi, len(have), n_out))
+    # Place each dungeon stop by the level ladder: straight after the zone
+    # visit that leaves you at least a level into its range (and never past
+    # it). Before, stops were hung on quest levels and often came too late.
+    for k in ('ordEK', 'ordK'):
+        zones_ = sorted((c for c in chapters if not c.get('dungeon')), key=lambda c: c[k])
+        ends_, Lb = {}, [None]
+        todo_d = sorted((c for c in chapters if c.get('dungeon')), key=lambda d: d['lo'])
+        def place(before, last=None):
+            # every stop you are now a level into goes in here; its own
+            # experience counts towards what comes next
+            n = 0
+            for d in list(todo_d):
+                if last is None and Lb[0] < min(d['lo'] + 0.5, d['hi']): continue
+                n += 1
+                d[k] = (before[k] - 1 + 0.01 * n) if before is not None else last[k] + 0.01 * n
+                Lb[0] = max(Lb[0], level_span(d, max(Lb[0], d['lo']))[1])
+                todo_d.remove(d)
+        prev = None
+        for c in zones_:
+            if c['races']:
+                ends_[tuple(c['races'])] = level_span(c, ends_.get(tuple(c['races']), 1.0))[1]
+                continue
+            if Lb[0] is None: Lb[0] = sum(ends_.values()) / max(1, len(ends_)) if ends_ else 1.0
+            place(c)
+            if int(Lb[0]) <= c['hi'] + 2: Lb[0] = max(Lb[0], level_span(c, Lb[0])[1])
+            prev = c
+        if Lb[0] is None: Lb[0] = 1.0
+        place(None, prev or zones_[-1])
     # final numbering: dungeon stops slot in just after their anchor chapter
     for k in ('ordEK', 'ordK'):
         seq = sorted(chapters, key=lambda c: (c[k], 1 if c.get('dungeon') else 0, c['lo']))
@@ -843,6 +1055,34 @@ for side in ('Alliance', 'Horde'):
     for c in chapters:
         c['ordEK'], c['ordK'] = c['ordEK_n'], c['ordK_n']
     chapters.sort(key=lambda c: c['ordEK' if home_cont == 'EK' else 'ordK'])
+    # One ladder down the route: each chapter starts at the level the one
+    # before it left you at. Starting zones run side by side, one ladder per
+    # race; the shared route starts from where they end on average. A chapter
+    # you would already be past by then is marked as a side trip. The order
+    # differs by home continent, so the ladder is worked out for both.
+    for k in ('EK', 'K'):
+        ends, L = {}, None
+        for c in sorted(chapters, key=lambda c: c['ord' + k]):
+            if not c['steps']: continue
+            if c['races']:
+                st, en, kn, gu = level_span(c, ends.get(tuple(c['races']), 1.0))
+                ends[tuple(c['races'])] = en
+                past = False
+            else:
+                if L is None: L = sum(ends.values()) / max(1, len(ends)) if ends else 1.0
+                past = int(L) > (c['hi'] if c.get('dungeon') else c['hi'] + 2)
+                if past: st, en, kn, gu = level_span(c)
+                else:
+                    st, en, kn, gu = level_span(c, L)
+                    L = max(L, en)
+            if c.get('dungeon'):
+                words = ('you will be past it, levels %d-%d' % (c['lo'], c['hi'])) if past else 'run it around level %s' % half(min(st, 60))
+            else:
+                words = ('side trip, levels %d-%d' % (c['lo'], c['hi'])) if past else level_words(st, en)
+            c.setdefault('titles', {})[k] = '%s%s: %s' % ('Dungeon: ' if c.get('dungeon') else '', c['name'], words)
+            if k == home_cont:
+                c['from'], c['to'], c['title'] = st, en, c['titles'][k]
+                report.append('%-9s SPAN %-34s %s start %5.2f to %5.2f  (xp known for %d quests, typical used for %d)' % (side, c['name'], 'PAST' if past else '    ', st, en, kn, gu))
     emit(side, chapters, '%s/Gen_%s.lua' % (OUT, side))
     json.dump([dict(key=c['key'], title=c['title'], steps=c['steps'], races=c.get('races')) for c in chapters],
               open('%s/gen_%s.json' % (OUT, side), 'w'))
@@ -855,6 +1095,7 @@ def root_cause(qid, seen=()):
         if not q: return 'unknown quest %d' % qid
         if qid in HIDDEN: return 'hidden'
         return 'filtered (repeatable, profession, reputation, event...)'
+    if x.scarce: return 'scarce drop: ' + x.scarce
     if x.elite: return 'elite'
     if not x.givers: return 'no giver in data'
     zs = {z for _, _, _, sp in x.givers for z, p in sp.items() if p}

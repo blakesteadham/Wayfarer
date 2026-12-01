@@ -2,7 +2,7 @@
 ## Title: Wayfarer
 ## Notes: A natural-pace leveling guide with an arrow, auto quest accept and a minimal map line. Standalone.
 ## Author: Blake
-## Version: 0.14.0
+## Version: 0.22.2
 ## SavedVariables: WayfarerDB
 
 Core.lua
@@ -13,9 +13,6 @@ UI.lua
 Options.lua
 Dungeon.lua
 Dungeons\Maraudon.lua
-Guides\Alliance_Dwarf_01.lua
-Guides\Alliance_Dwarf_02.lua
-Guides\Alliance_Dwarf_03.lua
-Guides\Blak_47.lua
 Guides\Gen_Alliance.lua
 Guides\Gen_Horde.lua
+Guides\Tuning.lua

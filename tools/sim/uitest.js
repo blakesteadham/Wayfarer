@@ -1,6 +1,6 @@
 const fengari = require('fengari'); const {lua, lauxlib, lualib, to_luastring} = fengari; const fs = require('fs');
 const L = lauxlib.luaL_newstate(); lualib.luaL_openlibs(L);
-const W = (process.env.WF_DIR || require('path').join(__dirname, '..', '..', 'addon', 'Wayfarer')) + '/';
+const W = '/home/claude/Wayfarer/';
 ['Core.lua','UI.lua'].forEach((f,i)=>{ lua.lua_pushstring(L,to_luastring(fs.readFileSync(W+f,'utf8'))); lua.lua_setglobal(L,to_luastring('SRC'+i)); });
 const src = `
 unpack = unpack or table.unpack; loadstring = loadstring or load
@@ -21,6 +21,7 @@ end
 function CreateFrame() return widget() end
 SlashCmdList = {}; C_Timer = { After = function() end }
 function GetTime() return 0 end
+function IsInInstance() return false end
 function date() return "" end
 function UnitLevel() return 10 end
 C_QuestLog = {}
@@ -29,10 +30,13 @@ for i = 0, 1 do local c, e = loadstring(_G["SRC" .. i], "f" .. i); if not c then
 WF.safe = function(fn) return fn end
 WF.char = {}; WF.manual = {}; WF.db = {}
 local f = widget(); f.title = widget(); f.sub = widget(); f.chapter = widget()
-f.rows = {}; WF.frame = f
+f.rows = {}; f.titleBtn = false; WF.frame = f
 local skipped, marked = 0, nil
 function WF:Skip() skipped = skipped + 1 end
 function WF:MarkStep(i) marked = i end
+function WF:Route() return nil end
+function WF:ClearRoute() end
+function WF:ObjectiveStep(line) return line:find('Western', 1, true) and 9 or nil end
 function WF:AlsoHereList() return { { index = 7, name = "Other Quest", lines = "Wolves slain: 2/8" } } end
 local sub = "Eastern pylon: 0/1\\n|cff55dd55Mana Sieve: 1/1|r\\nWestern pylon: 0/1"
 function WF:UpdateText() f.sub:SetText(sub); self:RenderLines("G:1", true, true) end
@@ -43,6 +47,7 @@ f.rows[1].scripts.OnClick(f.rows[1]); dump("ticked eastern"); print("skipped", s
 f.rows[1].scripts.OnClick(f.rows[1]); dump("unticked eastern")
 f.rows[5].scripts.OnClick(f.rows[5]); print("clicked other quest heading -> marked step", marked)
 f.rows[4].scripts.OnClick(f.rows[4]); print("label click does nothing, skipped", skipped)
-f.rows[1].scripts.OnClick(f.rows[1]); f.rows[3].scripts.OnClick(f.rows[3]); print("both open lines ticked -> step completed, skipped", skipped, "ticks cleared", WF.char.ticks["G:1"] == nil)
+f.rows[3].scripts.OnClick(f.rows[3]); print("clicked the Western line -> its own step marked", marked)
+f.titleBtn.scripts.OnClick(f.titleBtn); print("title click -> step completed, skipped", skipped, "live", f.titleBtn.live)
 `;
 if (lauxlib.luaL_dostring(L, to_luastring(src)) !== 0) { console.log("ERR", lua.lua_tojsstring(L, -1)); process.exit(1); }

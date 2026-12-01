@@ -21,7 +21,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.14.0"
+WF.version = "0.22.2"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))
@@ -82,28 +82,61 @@ local function rootMap()
     return id
 end
 
+-- The list of zones is read from the world map tree. Where you stand must not
+-- matter: at login the game does not yet know your map, and inside a dungeon
+-- your map's tree holds no outdoor zones at all. So the fixed top-level maps
+-- are tried as well, and a failed look-up is retried rather than remembered.
+-- Order matters: the tree you are standing in and the two classic continents
+-- come first and are never overridden. The world-level maps are only a last
+-- resort for names not found yet, because this client also carries maps from
+-- other versions of the game under the same zone names, and those do not
+-- line up with the world you are in.
+local ROOTS = { 1415, 1414, 947, 946 }
+local zoneRank = {}
 local function buildZoneIndex()
-    local root = rootMap()
-    if not root then return end
-    local kids = try(C_Map.GetMapChildrenInfo, root, nil, true)
-    if not kids then return end
-    for _, info in ipairs(kids) do
-        -- Prefer real zones (mapType 3) when two maps share a name.
-        if info.name and (not WF.zoneIDs[info.name] or info.mapType == 3) then
-            WF.zoneIDs[info.name] = info.mapID
+    local roots, seenRoot, found = { rootMap() }, {}, 0
+    for _, r in ipairs(ROOTS) do roots[#roots + 1] = r end
+    for rank, root in pairs(roots) do
+        if root and not seenRoot[root] then
+            seenRoot[root] = true
+            local kids = try(C_Map.GetMapChildrenInfo, root, nil, true)
+            if kids then
+                for _, info in ipairs(kids) do
+                    local name, id = info.name, info.mapID
+                    if name and id then
+                        local have = WF.zoneIDs[name]
+                        -- Inside one tree a real zone (mapType 3) beats a
+                        -- same-named cave or city; across trees the earlier one stays.
+                        local better = not have or (zoneRank[name] == rank and info.mapType == 3)
+                        -- It must be a map this world can place.
+                        if better and try(C_Map.GetWorldPosFromMapPos, id, CreateVector2D(0.5, 0.5)) ~= nil then
+                            WF.zoneIDs[name] = id
+                            zoneRank[name] = zoneRank[name] or rank
+                            found = found + 1
+                        end
+                    end
+                end
+            end
         end
     end
+    return found
 end
 
-local triedZone = {}
+local triedZone, zoneMiss = {}, 0
 function WF:ZoneID(name)
     if not name then return nil end
-    if not self.zoneIDs[name] and not triedZone[name] then
-        triedZone[name] = true
+    local id = self.zoneIDs[name]
+    if id then return id end
+    local now = GetTime and GetTime() or 0
+    if (triedZone[name] or -100) + 2 <= now then
+        triedZone[name] = now
         buildZoneIndex()
+        id = self.zoneIDs[name]
+        if not id then zoneMiss = zoneMiss + 1 end
     end
-    return self.zoneIDs[name]
+    return id
 end
+function WF:ZoneMisses() return zoneMiss end
 
 -- Returns continentID, north, west for a map position.
 function WF:ToWorld(mapID, x, y)
@@ -114,13 +147,66 @@ function WF:ToWorld(mapID, x, y)
     return cont, a, b
 end
 
+-- Where you are in world terms: continent, north, west.
+-- 1. The usual way, through the map you are on.
+-- 2. Some places (Ironforge, in this client) have no map of their own for
+--    the player. The game's raw position still works there; which of its two
+--    numbers is north is learned out in the open, where both ways answer.
+-- 3. Failing both, the middle of the zone you are in by name, flagged as
+--    approximate: good enough to plan travel, not to steer an arrow.
 function WF:PlayerWorld()
+    self.posApprox = false
+    local c, n, w
     local map = C_Map.GetBestMapForUnit("player")
-    if not map then return nil end
-    local pos = C_Map.GetPlayerMapPosition(map, "player")
-    if not pos then return nil end
-    local x, y = pos:GetXY()
-    return self:ToWorld(map, x, y)
+    if map then
+        local pos = C_Map.GetPlayerMapPosition(map, "player")
+        if pos then
+            local x, y = pos:GetXY()
+            c, n, w = self:ToWorld(map, x, y)
+        end
+    end
+    local a, b, _, inst = try(UnitPosition, "player")
+    if type(a) ~= "number" or type(b) ~= "number" then a = nil end
+    if c and a and inst == c and self.db then
+        if math.abs(a - n) + math.abs(b - w) < 40 then self.db.upos = "nw"
+        elseif math.abs(b - n) + math.abs(a - w) < 40 then self.db.upos = "wn" end
+    end
+    if c then return c, n, w end
+    if IsInInstance and IsInInstance() then return nil end
+    if a and inst then
+        if self.db and self.db.upos == "wn" then return inst, b, a end
+        return inst, a, b
+    end
+    local zone = GetRealZoneText and GetRealZoneText()
+    local zmap = zone and zone ~= "" and self:ZoneID(zone)
+    if zmap then
+        c, n, w = self:ToWorld(zmap, 0.5, 0.5)
+        if c then self.posApprox = true return c, n, w end
+    end
+    return nil
+end
+
+-- Your position on a given continent. A city or cave map can answer in its
+-- own terms, which do not compare with a target out in the world; in that
+-- case ask the maps above it (zone, then continent) instead.
+function WF:PlayerWorldFor(cont)
+    local c, n, w = self:PlayerWorld()
+    if not cont or c == cont then return c, n, w end
+    local map, guard = C_Map.GetBestMapForUnit("player"), 0
+    while map and guard < 6 do
+        local info = C_Map.GetMapInfo(map)
+        map = info and info.parentMapID
+        guard = guard + 1
+        if map and map ~= 0 then
+            local pos = try(C_Map.GetPlayerMapPosition, map, "player")
+            if pos then
+                local x, y = pos:GetXY()
+                local c2, n2, w2 = self:ToWorld(map, x, y)
+                if c2 == cont then return c2, n2, w2 end
+            end
+        end
+    end
+    return c, n, w
 end
 
 -- Zone-level map name and 0-100 coordinates, used by the recorder.
@@ -206,12 +292,26 @@ function WF:ObjectiveLines(id)
     return table.concat(lines, "\n")
 end
 
+-- Are all of a quest's objectives finished except the one named?
+function WF:OthersDone(id, objText)
+    local objs = id and try(C_QuestLog.GetQuestObjectives, id)
+    if type(objs) ~= "table" or #objs == 0 then return false end
+    for _, o in ipairs(objs) do
+        if not (o.text and o.text:find(objText, 1, true)) and not o.finished then return false end
+    end
+    return true
+end
+
 -- Is the single objective a step points at finished? Matched by its text
 -- when the client has it, otherwise by its position in the quest.
 function WF:ObjectiveDone(id, step)
     local objs = id and try(C_QuestLog.GetQuestObjectives, id)
     if not objs then return false end
     if step.objText then
+        -- "#2": the quest's second objective, for steps whose target has no
+        -- name of its own to look for in the objective text.
+        local k = tonumber(step.objText:match("^#(%d+)$"))
+        if k then return objs[k] and objs[k].finished and true or false end
         for _, o in ipairs(objs) do
             if o.text and o.text:find(step.objText, 1, true) then return o.finished and true or false end
         end
@@ -397,10 +497,17 @@ function WF:Debug(noReload)
     for az, name in pairs(badArea) do bad[#bad + 1] = az .. "=" .. name end
     p("chapters in play", #(self.chapters or {}) .. " (" .. nGen .. " generated, " .. nSteps .. " steps): " .. table.concat(titles, " | "))
     p("areas with no map", #bad == 0 and "none" or table.concat(bad, ", "))
+    p("zone look-ups that came back empty", self:ZoneMisses())
     p("flight paths remembered", self.char and self.char.taxi and #self.char.taxi or 0)
+    for i, c in ipairs(self.db.clicks or {}) do
+        if i > #self.db.clicks - 12 then p("click", c) end
+    end
     p("blocked actions recorded", self.db.blocked and #self.db.blocked or 0)
     p("dungeon", self.dng and (self.dng.name .. " step " .. tostring(self.dngIndex)) or "none")
     p("dungeon log lines", self.db.dlog and #self.db.dlog or 0)
+    for i, l in ipairs(self.db.dlog or {}) do
+        if l:find("|map|", 1, true) or l:find("|pin|", 1, true) then p("dungeon map", l) end
+    end
     p("race token", tostring((select(2, UnitRace("player")))) .. " / log full " .. tostring(self:LogFull()))
     p("walked-ground nodes on this continent", self.Nav:Count(cont))
     p("last path result", self.Nav.lastResult)
@@ -409,6 +516,23 @@ function WF:Debug(noReload)
     local legs = {}
     for _, pt in ipairs(r or {}) do legs[#legs + 1] = pt.via and (pt.via.label or "checkpoint") or "target" end
     p("route", #legs > 0 and table.concat(legs, " > ") or "none")
+    do
+        local last = r and r[#r]
+        local gc, gn, gw
+        if last then gc, gn, gw = self:ToWorld(last[1], last[2], last[3]) end
+        local c1, n1, w1 = self:PlayerWorld()
+        local c2, n2, w2 = self:PlayerWorldFor(gc)
+        p("arrow continents", "target " .. tostring(gc) .. " / you " .. tostring(c1) .. " / you via parent maps " .. tostring(c2)
+            .. " / target map " .. tostring(last and last[1]))
+        if gc and c2 == gc then p("distance to target", math.floor(math.sqrt((gn - n2) ^ 2 + (gw - w2) ^ 2)) .. " yd") end
+        local list = self:Masters()
+        local res, tot = 0, 0
+        for _, m in ipairs(list or {}) do tot = tot + 1 if m.c then res = res + 1 end end
+        p("flight masters placed on the map", res .. " of " .. tot)
+        local tv = self.travel
+        p("travel", tv and ((tv.src and (tv.src.name .. " -> " .. tv.land.name .. (tv.assume and " (assumed)" or "")) or "no flight")
+            .. (tv.dock and (" | crossing " .. tv.dock[4] .. " -> " .. tv.lands[4]) or "")) or "none")
+    end
     p("world map overlay", (self.mapLine and "built" or "not built") .. ", WorldMapFrame " .. type(WorldMapFrame)
         .. ", canvas " .. tostring(WorldMapFrame and WorldMapFrame.GetCanvas and WorldMapFrame:GetCanvas() ~= nil))
     local ms = self.mapStats
@@ -652,6 +776,16 @@ function WF:PickGuide()
                 levelOK = lvl >= g.levels[1] - 1 and lvl <= g.levels[2]
             else
                 levelOK = lvl <= g.levels[2] + 2
+                -- A zone you never started and have already outgrown is not
+                -- worth the trip: the two extra levels are only for finishing
+                -- a zone you are part-way through.
+                if levelOK and lvl > g.levels[2] and g.faction == faction and raceOK then
+                    local touched = false
+                    for _, st in ipairs(g.steps) do
+                        if st.q and (inLog(st.q) or turnedIn(st.q)) then touched = true break end
+                    end
+                    levelOK = touched
+                end
             end
             if not levelOK and g.faction == faction and raceOK then
                 for _, st in ipairs(g.steps) do
@@ -671,14 +805,47 @@ function WF:PickGuide()
     -- Hand-written chapters first, in file order; generated ones after, in
     -- level order with your home continent first inside each level tier.
     local home = HOME_CONT[raceKey] or (faction == "Horde" and "K" or "EK")
-    for i, g in ipairs(self.chapters) do g.seq = i end
+    self.home = home
+    for i, g in ipairs(self.chapters) do
+        g.seq = i
+        -- The level ladder in a chapter's name depends on which continent you started on.
+        if g.titles and g.titles[home] then g.title = g.titles[home] end
+    end
     table.sort(self.chapters, function(a, b)
         if a.pinned ~= b.pinned then return a.pinned and true or false end
-        local oa, ob = a.ord and a.ord[home] or 0, b.ord and b.ord[home] or 0
+        local oa, ob = self:EffOrd(a, home), self:EffOrd(b, home)
         if oa ~= ob then return oa < ob end
         return a.seq < b.seq
     end)
     return self.chapters[1]
+end
+
+-- A chapter's place in the route. A dungeon stop you reached before you were
+-- high enough for it moves to just after the chapter you were on then (see
+-- WF:NoteLateDungeons), so it comes up next instead of pulling you back.
+function WF:EffOrd(g, home)
+    home = home or self.home
+    local o = g.ord and g.ord[home] or 0
+    local late = g.dungeon and self.char and self.char.late and self.char.late[g.key]
+    if late and late > o then return late end
+    return o
+end
+
+-- Remember every dungeon stop the route has walked past while you were
+-- still too low for it.
+function WF:NoteLateDungeons()
+    local cur = self.step and self.guide
+    if not (cur and cur.gen and cur.ord and not cur.pinned and self.char and self.home) then return end
+    local curOrd = self:EffOrd(cur)
+    local lvl = UnitLevel("player")
+    local faction = UnitFactionGroup("player")
+    self.char.late = self.char.late or {}
+    for _, g in ipairs(self.guides) do
+        if g.gen and g.dungeon and g.faction == faction and g.levels and g.ord and lvl < g.levels[1] - 1
+            and (g.ord[self.home] or 0) < curOrd and (self.char.late[g.key] or 0) < curOrd + 0.01 then
+            self.char.late[g.key] = curOrd + 0.01
+        end
+    end
 end
 
 -- Every chapter this character could be put on, in route order, for the
@@ -691,6 +858,7 @@ function WF:AllChapters()
     local out = {}
     for i, g in ipairs(self.guides) do
         if g.faction == faction and (not g.char or g.char == (UnitName("player") or "")) then
+            if g.titles and g.titles[home] then g.title = g.titles[home] end
             g.fileSeq = i
             out[#out + 1] = g
         end
@@ -726,12 +894,29 @@ end
 
 function WF:IsDone(g, i)
     local step = g.steps[i]
+    if step.cut then return true end -- taken out of the route (Guides/Tuning.lua)
     if self.manual[key(g, i)] then return true end
+    -- A zone that is behind you: only what you still carry from it counts,
+    -- and only while you happen to be in the zone where that step is. You
+    -- are never sent back there for it.
+    if g.gen and not g.dungeon and self:Behind(g) then
+        local zone = GetRealZoneText and GetRealZoneText() or ""
+        if not ((step.t == "turnin" or step.t == "do") and step.q and inLog(self:QID(step))
+            and zone ~= "" and step.zone == zone) then
+            return true
+        end
+    end
     if g.gen and g.gate then
         -- A dungeon stop. Its first step is the choice: Run it or Skip.
         local gk = key(g, g.gate)
-        if i == g.gate then return self.manual[gk .. ":run"] or false end
-        local carried = step.t == "turnin" and step.q and inLog(step.q) and ready(step.q)
+        -- Already standing at the dungeon: you have made the choice, and
+        -- pick-ups back in town are behind you. Go straight to what can be
+        -- done here and the run itself. (Nothing is ticked off for good.)
+        local here = self:AtDungeon(g)
+        if i == g.gate then return self.manual[gk .. ":run"] or here or false end
+        if here and not self.manual[gk] and g.runStep and i < g.runStep and step.t == "accept" then return true end
+        local carried = (step.t == "turnin" and step.q and inLog(step.q) and ready(step.q))
+            or (step.post and step.q and inLog(step.q) and self:OthersDone(step.q, step.objText or ""))
         if self.manual[gk] and not carried then return true end -- passed on
         if step.after and not carried then return true end      -- shown under the run step, never alone
         -- The run is over: nothing left to pick up or prepare for it.
@@ -764,6 +949,39 @@ function WF:IsDone(g, i)
             -- Nothing to do for a quest you are not carrying.
             if turnedIn(id) or not inLog(id) then return true end
         end
+        -- Work that can only be done inside a dungeon cannot be done from out
+        -- here, and its hand-in is pointless until it is: step past both, so
+        -- the quests you did finish can still be handed in. They come back
+        -- the moment you are inside again.
+        -- A last part done back outside (use what you found on someone): only
+        -- once everything else in the quest is finished.
+        if t == "do" and step.post and step.objText then
+            if not inLog(id) or not self:OthersDone(id, step.objText) then return true end
+            return self:ObjectiveDone(id, step)
+        end
+        if not IsInInstance() then
+            if t == "do" and step.dungeon then return true end
+            if t == "turnin" and id and inLog(id) and not ready(id) then
+                if not g.dungeonQ then
+                    g.dungeonQ, g.postQ, g.doQ = {}, {}, {}
+                    for _, st in ipairs(g.steps) do
+                        if st.dungeon and st.q then g.dungeonQ[st.q] = true end
+                        if st.post and st.q then g.postQ[st.q] = true end
+                        if st.t == "do" and st.q and not st.cut then g.doQ[st.q] = true end
+                    end
+                end
+                -- (unless what is left is a part done outside, which has its own step)
+                if g.dungeonQ[step.q] and not g.postQ[step.q] then return true end
+                -- A quest with work still to do and no step of its own in this
+                -- chapter (a dungeon or battleground quest picked up in town):
+                -- standing at the hand-in NPC will not finish it, so carry on
+                -- with the route. The hand-in comes back once it is ready.
+                if g.gen and not g.dungeon and not g.doQ[step.q] then
+                    local objs = try(C_QuestLog.GetQuestObjectives, id)
+                    if type(objs) == "table" and #objs > 0 then return true end
+                end
+            end
+        end
         if t == "turnin" then return turnedIn(id) end
         if turnedIn(id) or ready(id) then return true end
         -- A step for one objective of the quest (one item to pick up).
@@ -777,9 +995,44 @@ end
 
 -- True while a pickup should wait: you are under its required level, or
 -- you stood at the NPC and it was not on offer (see WF:Defer).
+-- Quests whose NPCs are hostile until you stand well enough with a faction.
+function WF:AddRepQuests(faction, standing, name, ids)
+    self.repQ = self.repQ or {}
+    for _, id in ipairs(ids) do self.repQ[id] = { faction, standing, name } end
+end
+
+-- True when you stand at least that well with the faction (4 = Neutral).
+-- If this client cannot say, nothing is held back.
+function WF:RepOK(faction, standing)
+    local now = GetTime and GetTime() or 0
+    self.repCache = self.repCache or {}
+    local c = self.repCache[faction]
+    if c and now - c.t < 5 then return c.v >= standing end
+    local have
+    if C_Reputation and C_Reputation.GetFactionDataByID then
+        local d = try(C_Reputation.GetFactionDataByID, faction)
+        -- A faction you have never met is not in your list: for one that
+        -- starts hostile, that means you are not there yet.
+        have = type(d) == "table" and d.reaction or 0
+    elseif GetFactionInfoByID then
+        local _, _, st = try(GetFactionInfoByID, faction)
+        have = st or 0
+    else
+        have = 8
+    end
+    self.repCache[faction] = { t = now, v = have }
+    return have >= standing
+end
+
+function WF:RepHeld(q)
+    local r = self.repQ and q and self.repQ[q]
+    return r and not self:RepOK(r[1], r[2]) and r or nil
+end
+
 function WF:NotYet(g, i)
     local st = g.steps[i]
     local lvl = UnitLevel("player")
+    if type(st.q) == "number" and self:RepHeld(st.q) then return true end
     if st.minLevel and lvl < st.minLevel then return true end
     if g.gen and self:LogFull() then return true end
     -- An earlier quest it depends on is not finished yet.
@@ -787,6 +1040,77 @@ function WF:NotYet(g, i)
     if g.gen and type(st.q) == "number" and not self:PrereqsMet(st.q) then return true end
     local at = self.deferred and self.deferred[key(g, i)]
     return at ~= nil and lvl <= at
+end
+
+-- A zone chapter is behind you when you are a full level past where it was
+-- meant to leave you (the level in its name). You are not sent back to one:
+-- nothing new is picked up there, no inn or flight-path errands; only what
+-- you still carry from it gets finished and handed in. A chapter you chose
+-- yourself, or one you have settled into, is never behind.
+function WF:Behind(g)
+    if not g.gen or g.dungeon or g.pinned or g.loose then return false end
+    if self.char and self.char.cur == g.key then return false end
+    if g.endLv == nil then
+        local t = (g.titles and self.home and g.titles[self.home]) or g.title or ""
+        local b = t:match(": level [%d.]+ to ([%d.]+)$") or t:match(": level ([%d.]+), a short stop$") or t:match(": around level ([%d.]+)$")
+        g.endLv = tonumber(b) or (t:find("side trip", 1, true) and g.levels and g.levels[2]) or false
+    end
+    return g.endLv and UnitLevel("player") >= g.endLv + 1 or false
+end
+
+-- You took a quest that belongs to another zone chapter in your route:
+-- that is where you are questing now.
+function WF:SettleByQuest(...)
+    if not (self.char and self.chapters) or (self.chapters[1] and self.chapters[1].pinned) then return end
+    local ids = {}
+    for i = 1, select("#", ...) do
+        local v = select(i, ...)
+        if type(v) == "number" then ids[v] = true end
+    end
+    for _, g in ipairs(self.chapters) do
+        if g.gen and not g.dungeon and g ~= self.guide then
+            for _, st in ipairs(g.steps) do
+                if st.t == "accept" and st.q and ids[st.q] and not st.cut and (self.Q == nil or self.Q[st.q]) then
+                    self.char.cur = g.key
+                    return
+                end
+            end
+        end
+    end
+end
+
+-- The zone a generated zone chapter belongs to, by the name the game uses.
+local CITY_AREAS = { [1519] = true, [1537] = true, [1657] = true, [1637] = true, [1638] = true, [1497] = true }
+function WF:ChapterZone(g)
+    if g.zoneName == nil then
+        local az = tonumber((g.key or ""):match("^G%-%a%-(%d+)%-"))
+        -- Not the capitals: you log in there all the time without meaning
+        -- to do the city's errands.
+        if az and CITY_AREAS[az] then az = nil end
+        g.zoneName = az and self:AreaZone(az) or false
+    end
+    return g.zoneName or nil
+end
+
+-- Are you at (or in) this chapter's dungeon? Judged by the place names the
+-- game shows, which work in caves where it gives no map position.
+local function plain(s)
+    s = (s or ""):lower():gsub("^the ", "")
+    return s
+end
+function WF:AtDungeon(g)
+    local gate = g.gate and g.steps[g.gate]
+    local name = gate and gate.name and plain(gate.name)
+    if not name or name == "" then return false end
+    local now = GetTime and GetTime() or 0
+    if g.atT and now - g.atT < 1 then return g.atV end
+    local v = false
+    for _, f in ipairs({ GetSubZoneText, GetMinimapZoneText, GetRealZoneText, GetZoneText }) do
+        local z = f and plain(f())
+        if z and z ~= "" and (z == name or z:find(name, 1, true)) then v = true break end
+    end
+    g.atT, g.atV = now, v
+    return v
 end
 
 -- Called when you have stood at a quest giver for a while and the quest
@@ -817,23 +1141,90 @@ function WF:Refresh()
     self.skippedQ = {}
     local chapters = self.chapters or {}
     if not self.db.free then
-        for _, g in ipairs(chapters) do
-            self.guide = g
-            for i = 1, #g.steps do
-                local st = g.steps[i]
-                if st.t == "accept" and (self.manual[key(g, i)] or self:NotYet(g, i)
-                    or not self:QuestFits(st.q) or (self.db.skipGrey ~= false and not g.pinned and (self:QuestGrey(st.q)
-                        or (g.gen and self:QuestStale(st.q))))) then
-                    local k = questKey(st)
-                    if k then self.skippedQ[k] = true end
+        local function find(order)
+            self.stepIndex, self.step = nil, nil
+            self.skippedQ = {}
+            for _, g in ipairs(order) do
+                self.guide = g
+                for i = 1, #g.steps do
+                    local st = g.steps[i]
+                    if st.t == "accept" and (self.manual[key(g, i)] or self:NotYet(g, i)
+                        or not self:QuestFits(st.q) or (self.db.skipGrey ~= false and not g.pinned and (self:QuestGrey(st.q)
+                            or (g.gen and self:QuestStale(st.q))))) then
+                        local k = questKey(st)
+                        if k then self.skippedQ[k] = true end
+                    end
+                    if not self:IsDone(g, i) then
+                        self.stepIndex, self.step = i, g.steps[i]
+                        break
+                    end
                 end
-                if not self:IsDone(g, i) then
-                    self.stepIndex, self.step = i, g.steps[i]
-                    break
+                if self.step then return g end
+            end
+        end
+        local function front(g)
+            if not g or chapters[1] == g then return chapters end
+            local order = { g }
+            for _, x in ipairs(chapters) do if x ~= g then order[#order + 1] = x end end
+            return order
+        end
+        local pinned = chapters[1] and chapters[1].pinned
+        local byKey = {}
+        for _, g in ipairs(chapters) do byKey[g.key] = g end
+
+        -- 1. Standing at a dungeon whose stop is somewhere in your route: that
+        --    stop is what you are doing now, whatever chapter was next in line.
+        local here
+        if not pinned then
+            for _, g in ipairs(chapters) do
+                if g.gen and g.dungeon and g.gate and not self.manual[key(g, g.gate)] and self:AtDungeon(g) then here = g break end
+            end
+        end
+        self.hereKey = here and here.key or nil
+
+        -- 2. Otherwise the chapter you last settled into (see 3), while it
+        --    still has something for you.
+        local cur = not pinned and not here and self.char and self.char.cur and byKey[self.char.cur] or nil
+        local got = find(front(here or cur))
+        if cur and got ~= cur then
+            -- nothing left in it: back to the route's own order
+            self.char.cur = nil
+            cur = nil
+        end
+
+        -- 3. Where you are counts. When you log in, come out of a dungeon or
+        --    press "Re-evaluate": if the step the route wants is in some
+        --    other zone, but the zone you are standing in has a chapter with
+        --    work you can do at your level, settle into that one. Finish
+        --    where you are, then move on. Quests you have already done are
+        --    not counted as work, so a zone you cleared before is left alone.
+        --    It is not checked on every zone line you cross, or riding
+        --    through a zone would drag the route there. Picking up a quest
+        --    somewhere settles you there too (WF:SettleByQuest).
+        local zone = GetRealZoneText and GetRealZoneText() or ""
+        local flying = UnitOnTaxi and UnitOnTaxi("player")
+        local look = self.adoptNow and zone ~= "" and not flying
+        if look then self.adoptNow = nil end
+        if look and not pinned and not here
+            and self.step and ((self.step.zone and self.step.zone ~= zone) or self.step.gate) and self.char then
+            local lvl = UnitLevel("player")
+            local before, beforeI, beforeG = self.step, self.stepIndex, self.guide
+            local pick
+            for _, g in ipairs(chapters) do
+                if g.gen and not g.dungeon and g ~= got and g.levels and g.levels[1] <= lvl + 1 and not self:Behind(g) and self:ChapterZone(g) == zone then
+                    -- its next step must itself be here, not an errand elsewhere
+                    if find({ g }) == g and self.step.zone == zone then pick = g break end
                 end
             end
-            if self.step then break end
+            if pick then
+                self.char.cur = pick.key
+                find(front(pick))
+            else
+                self.skippedQ = {}
+                find(front(here or cur))
+            end
         end
+        self:NoteLateDungeons()
     end
     -- A chapter you chose is finished once nothing in it is left: let go of it.
     local first = chapters[1]
@@ -894,6 +1285,7 @@ end
 
 -- Work out afresh what is still worth doing, and say what changed.
 function WF:Reevaluate(quiet)
+    if not quiet then self.adoptNow = true end
     self.deferred = {}
     self.view = nil
     self.guide = self:PickGuide()
@@ -915,7 +1307,8 @@ function WF:Reevaluate(quiet)
     for _, g in ipairs(self.chapters) do
         for i, st in ipairs(g.steps) do
             local id = self:QID(st)
-            if st.t == "accept" and id and not self:QuestFits(id) then notYours = notYours + 1
+            if st.cut then -- not part of the route
+            elseif st.t == "accept" and id and not self:QuestFits(id) then notYours = notYours + 1
             elseif st.t == "accept" and id and not turnedIn(id) and not inLog(id) and self:QuestGrey(id) then grey = grey + 1
             elseif st.t == "accept" and id and not turnedIn(id) and not inLog(id) and self:NotYet(g, i) then waiting = waiting + 1
             elseif self:IsDone(g, i) then done = done + 1
@@ -943,6 +1336,7 @@ function WF:Shown()
 end
 
 local function visible(self, step)
+    if step.cut then return false end
     if step.class and step.class ~= self.class then return false end
     if step.skipClass and step.skipClass[self.class] then return false end
     return true
@@ -1003,6 +1397,17 @@ function WF:MarkStep(i)
     if not (g and g.steps[i]) then return end
     self.manual[key(g, i)] = true
     self:Refresh()
+end
+
+-- Which step of the current chapter is about this objective line? A quest
+-- with several parts has one step per part, each naming its objective.
+function WF:ObjectiveStep(line)
+    local s, g = self:Shown(), self.guide
+    if not (s and g and s.q and line) then return nil end
+    for i, st in ipairs(g.steps) do
+        if st.q == s.q and st.t == "do" and st.objText and line:find(st.objText, 1, true) then return i end
+    end
+    return nil
 end
 
 -- A name for "this step of this chapter", for remembering what was ticked.
@@ -1253,6 +1658,32 @@ function WF:Route()
                 end
             end
             pts[#pts + 1] = final
+            -- A long way off: lead to the boat if it is over the sea, and to
+            -- the flight master first when that saves the walk.
+            if #pts == 1 then
+                local gc, gn, gw = self:ToWorld(final[1], final[2], final[3])
+                local pc, pn, pw = self:PlayerWorldFor(gc)
+                local dock, lands, kind
+                if pc and gc and pc ~= gc then
+                    dock, lands, kind = self:Crossing(pc, pn, pw, gc, gn, gw)
+                    if dock then
+                        table.insert(pts, 1, { dock.map, dock[2] / 100, dock[3] / 100, via = { auto = true, travel = true, cross = true,
+                            label = string.format("Go to %s in %s and take the %s to %s", dock[4], dock.zone or "?", kind, lands[4]) } })
+                        gc, gn, gw = dock.c, dock.n, dock.w
+                    end
+                end
+                local src, land, assume = self:Travel(gc, gn, gw, pc, pn, pw)
+                self.travel = (src or dock) and { src = src, land = land, assume = assume, dock = dock, lands = lands } or nil
+                if src then
+                    table.insert(pts, 1, { src.map, src.x / 100, src.y / 100, via = { auto = true, travel = true,
+                        label = string.format("Go to the flight master %s in %s and fly to %s (%s)%s%s", src.name, src.zone or "?",
+                            land.zone or "?", land.name,
+                            dock and string.format(", for the %s from %s to %s", kind, dock[4], lands[4]) or "",
+                            assume and ". If you don't have that flight path, fly as near as you can" or "") } })
+                end
+            else
+                self.travel = nil
+            end
         end
     else
         local m, x, y = self:QuestPos(freeID)
@@ -1262,11 +1693,165 @@ function WF:Route()
     return pts
 end
 
+-- Getting to a far-off step. Every flight master your side can use is known
+-- from the data; the ones you have are remembered from your flight map.
+function WF:AddFlightMasters(faction, list)
+    self.fm = self.fm or {}
+    self.fm[faction] = list
+end
+
+function WF:Masters()
+    local list = self.fm and self.fm[UnitFactionGroup("player") or ""]
+    if not list then return nil end
+    for _, m in ipairs(list) do
+        if not m.c then
+            m.zone = m.zone or self:AreaZone(m.az)
+            m.map = m.zone and self:ZoneID(m.zone)
+            if m.map then m.c, m.n, m.w = self:ToWorld(m.map, m.x / 100, m.y / 100) end
+        end
+    end
+    return list
+end
+
+-- Ways across the sea. Routes: method.gg "All Travel Routes in WoW Forever"
+-- (14 Oct 2026). Positions: the docks' own NPCs in the Forever quest data
+-- (dock masters, zeppelin masters, harbour guards); the two piers at
+-- Menethil and at Auberdine are given as one spot between them.
+-- { side, kind, from, to, one-way }; a place is { area, x, y, name }.
+local SW_HARBOR = { 1519, 22.0, 54.0, "Stormwind Harbor" }
+local AUBERDINE = { 148, 32.6, 42.0, "Auberdine" }
+local MENETHIL = { 11, 5.0, 60.5, "Menethil Harbor" }
+local THERAMORE = { 15, 71.6, 56.1, "Theramore" }
+local SOUTHSHORE = { 267, 50.7, 68.6, "Southshore" }
+local RATCHET = { 17, 63.5, 38.6, "Ratchet" }
+local BOOTY_BAY = { 33, 26.1, 73.4, "Booty Bay" }
+local STEAMWHEEDLE = { 440, 67.0, 23.0, "Steamwheedle Port" }
+local POWDERFUSE = { 16591, 79.5, 52.7, "Powderfuse Port" }
+local ORGRIMMAR = { 14, 50.8, 13.5, "the Orgrimmar zeppelin tower" }
+local UNDERCITY = { 85, 60.7, 58.9, "the Undercity zeppelin tower" }
+local GROMGOL = { 33, 31.4, 29.9, "Grom'gol" }
+local CROSSINGS = {
+    { "Alliance", "boat", SW_HARBOR, AUBERDINE },
+    { "Alliance", "boat", MENETHIL, THERAMORE },
+    { "Alliance", "boat", AUBERDINE, MENETHIL, true },
+    { "Alliance", "boat", SOUTHSHORE, AUBERDINE, true },
+    { nil, "boat", RATCHET, BOOTY_BAY },
+    { nil, "boat", STEAMWHEEDLE, POWDERFUSE },
+    { "Horde", "zeppelin", ORGRIMMAR, UNDERCITY },
+    { "Horde", "zeppelin", ORGRIMMAR, GROMGOL },
+}
+
+local function place(self, p)
+    if not p.c then
+        p.zone = p.zone or self:AreaZone(p[1])
+        p.map = p.zone and self:ZoneID(p.zone)
+        if p.map then p.c, p.n, p.w = self:ToWorld(p.map, p[2] / 100, p[3] / 100) end
+    end
+    return p.c ~= nil
+end
+
+-- The crossing that makes the whole trip shortest: where to board, where it lands.
+function WF:Crossing(pc, pn, pw, gc, gn, gw)
+    if not pc or not gc or pc == gc then return nil end
+    local faction = UnitFactionGroup("player")
+    local best, bestD, bestTo, bestKind
+    local function consider(a, b, kind)
+        if place(self, a) and place(self, b) and a.c == pc and b.c == gc then
+            local d = math.sqrt((a.n - pn) ^ 2 + (a.w - pw) ^ 2) + math.sqrt((b.n - gn) ^ 2 + (b.w - gw) ^ 2)
+            if not bestD or d < bestD then best, bestD, bestTo, bestKind = a, d, b, kind end
+        end
+    end
+    for _, x in ipairs(CROSSINGS) do
+        if not x[1] or x[1] == faction then
+            consider(x[3], x[4], x[2])
+            if not x[5] then consider(x[4], x[3], x[2]) end
+        end
+    end
+    return best, bestTo, bestKind
+end
+
+-- Returns the flight master to walk to and the one to fly to, when flying
+-- saves a good part of the trip; nil when walking straight there is as good.
+function WF:Travel(gc, gn, gw, pc, pn, pw)
+    if not gc or gc ~= pc then return nil end
+    local d = math.sqrt((gn - pn) ^ 2 + (gw - pw) ^ 2)
+    if d < 900 then return nil end
+    local list = self:Masters()
+    local known = self.char and self.char.taxi
+    if not list then return nil end
+    known = known or {}
+    -- Until you have opened a flight map on this continent nothing is known
+    -- about your flight paths here: suggest the obvious flight and say so.
+    local assume = true
+    for _, k in ipairs(known) do if k[1] == gc then assume = false break end end
+    local src, srcD, land, landD
+    for _, m in ipairs(list) do
+        if m.c == gc then
+            local have = assume
+            for _, k in ipairs(known) do
+                if k[1] == m.c and math.sqrt((k[2] - m.n) ^ 2 + (k[3] - m.w) ^ 2) <= 150 then have = true break end
+            end
+            if have then
+                local dp = math.sqrt((m.n - pn) ^ 2 + (m.w - pw) ^ 2)
+                local dg = math.sqrt((m.n - gn) ^ 2 + (m.w - gw) ^ 2)
+                if not srcD or dp < srcD then src, srcD = m, dp end
+                if not landD or dg < landD then land, landD = m, dg end
+            end
+        end
+    end
+    if not src or not land or src == land then return nil end
+    if srcD + landD > d * 0.7 then return nil end
+    return src, land, assume
+end
+
+-- A small picture of what the arrow is doing, kept in saved variables on
+-- every reload or exit, so a problem can be read afterwards without anyone
+-- having to save a report first.
+function WF:Snapshot(distText)
+    if not self.db then return end
+    local r = self:Route()
+    local legs = {}
+    for _, pt in ipairs(r or {}) do
+        local c = self:ToWorld(pt[1], pt[2], pt[3])
+        legs[#legs + 1] = string.format("%s map %s cont %s %.3f,%.3f", pt.via and (pt.via.cross and "dock" or pt.via.travel and "fly" or "via") or "target",
+            tostring(pt[1]), tostring(c), pt[2] or 0, pt[3] or 0)
+    end
+    local s = self:Shown()
+    local map = C_Map.GetBestMapForUnit("player")
+    local info = map and C_Map.GetMapInfo(map)
+    local c1, n1, w1 = self:PlayerWorld()
+    local ua, ub, _, ui = try(UnitPosition, "player")
+    local approx = self.posApprox
+    local list = self.db.live or {}
+    distText = tostring(distText) .. string.format(" | raw pos %s,%s inst %s order %s | zone text %s%s", ua and math.floor(ua) or "-",
+        ub and math.floor(ub) or "-", tostring(ui), tostring(self.db.upos), tostring(GetRealZoneText and GetRealZoneText()),
+        approx and " (approximate position)" or "")
+    local line = string.format("%s v%s | arrow says: %s | step: %s | chapter: %s | zone %s -> map %s | you: map %s (%s, parent %s) cont %s %s,%s | route: %s | instance %s",
+        date("%m-%d %H:%M:%S"), tostring(self.version), tostring(distText), s and tostring(s.text or s.name) or "none",
+        self.guide and tostring(self.guide.title) or "none", s and tostring(s.zone) or "-", s and s.zone and tostring(self:ZoneID(s.zone)) or "-",
+        tostring(map), tostring(info and info.name), tostring(info and info.parentMapID), tostring(c1),
+        n1 and math.floor(n1) or "-", w1 and math.floor(w1) or "-", #legs > 0 and table.concat(legs, " > ") or "none",
+        tostring(IsInInstance and IsInInstance()) .. " | subzone " .. tostring(GetSubZoneText and GetSubZoneText()) .. " | at dungeon " .. tostring(self.hereKey) .. " | settled in " .. tostring(self.char and self.char.cur))
+    -- keep a line only when the picture changed (ignoring the clock)
+    local key = line:sub(16):gsub("cont %S+ %S+,%S+ |", ""):gsub("%d+ yd", "yd"):gsub("raw pos %S+ ", "")
+    if key ~= self.liveKey then
+        self.liveKey = key
+        list[#list + 1] = line
+        while #list > 40 do table.remove(list, 1) end
+        self.db.live = list
+    end
+end
+
 -- The checkpoint you are currently heading for, if any.
 function WF:CurrentVia()
     if self.navActive then return nil end -- following a learned path instead
     local pts = self:Route()
     return pts and pts[1] and pts[1].via or nil
+end
+
+-- Forget the remembered route so the next look works it out afresh.
+function WF:ClearRoute()
+    routeCache.t = nil
 end
 
 function WF:NextVia()
@@ -1350,6 +1935,8 @@ ev:RegisterEvent("QUEST_REMOVED")
 ev:RegisterEvent("PLAYER_LEVEL_UP")
 pcall(ev.RegisterEvent, ev, "PLAYER_XP_UPDATE")
 ev:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+pcall(ev.RegisterEvent, ev, "ZONE_CHANGED")
+pcall(ev.RegisterEvent, ev, "ZONE_CHANGED_INDOORS")
 pcall(ev.RegisterEvent, ev, "SUPER_TRACKING_CHANGED")
 pcall(ev.RegisterEvent, ev, "QUEST_WATCH_LIST_CHANGED")
 pcall(ev.RegisterEvent, ev, "TAXIMAP_OPENED")
@@ -1381,9 +1968,11 @@ ev:SetScript("OnEvent", WF.safe(function(_, event, ...)
         return
     end
     if not WF.db then return end
+    if event == "QUEST_ACCEPTED" then WF.safe(WF.SettleByQuest)(WF, ...) end
     if event == "PLAYER_ENTERING_WORLD" then
         WF:LoadChar()
         WF.guide = WF:PickGuide()
+        WF.adoptNow = true -- look at where you are standing
         C_Timer.After(3, function() WF.safe(WF.Reevaluate)(WF, true) end)
         if WF.BuildUI then WF:BuildUI() end
         if not WF.guide and not WF.greeted then

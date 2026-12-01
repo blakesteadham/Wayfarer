@@ -1,6 +1,6 @@
 const fengari = require('fengari'); const {lua, lauxlib, lualib, to_luastring} = fengari; const fs = require('fs');
 const L = lauxlib.luaL_newstate(); lualib.luaL_openlibs(L);
-const W = (process.env.WF_DIR || require('path').join(__dirname, '..', '..', 'addon', 'Wayfarer')) + '/';
+const W = '/home/claude/Wayfarer/';
 ['Core.lua','Dungeon.lua','Dungeons/Maraudon.lua'].forEach((f,i)=>{ lua.lua_pushstring(L,to_luastring(fs.readFileSync(W+f,'utf8'))); lua.lua_setglobal(L,to_luastring('SRC'+i)); });
 const src = `
 unpack = unpack or table.unpack; loadstring = loadstring or load
@@ -32,6 +32,12 @@ WF.frame = { title = fs("title"), sub = fs("sub"), chapter = fs("chapter"), skip
 function WF:UpdateText() if self.dng then self:DungeonText() end end
 local function show(tag) print("== " .. tag .. " | " .. tostring(shown.chapter) .. " | " .. tostring(shown.title)) end
 WF:CheckDungeon(); show("enter")
+C_EncounterJournal = { GetEncountersOnMap = function(m) return { {encounterID=3, mapX=0.6, mapY=0.2}, {encounterID=1, mapX=0.3, mapY=0.5}, {encounterID=2, mapX=0.4, mapY=0.7} } end }
+C_Map = { GetMapInfo = function() return { name = "Caverns of Maraudon" } end }
+function EJ_GetEncounterInfo(id) return ({ "Noxxion", "Razorlash", "Lord Vyletongue" })[id] end
+local pins = WF:DungeonPins(280)
+for _, p in ipairs(pins) do print("PIN", p.order, p.name, p.x, p.y, p.tips and #p.tips) end
+print("no data map:", WF:DungeonPins(999) and "pins" or "nil ok")
 print(shown.sub)
 sub = "The Wicked Grotto"; WF:CheckDungeon(); show("walked into purple")
 TARGET = "Lord Vyletongue"; WF:DungeonMove(1); show("next")

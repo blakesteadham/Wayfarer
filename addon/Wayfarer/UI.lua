@@ -138,12 +138,45 @@ local function lineKey(t)
     return (plain(t):gsub("%d+", "#"))
 end
 
+-- Every click on the window is noted (what was clicked, which step before
+-- and after, where the arrow pointed before and after) for the debug report.
+local function target()
+    local r = WF:Route()
+    local last = r and r[#r]
+    return last and string.format("%s %.1f,%.1f", tostring(last[1]), (last[2] or 0) * 100, (last[3] or 0) * 100) or "none"
+end
+local function noteClick(what, before, beforeTarget)
+    local db = WF.db
+    if not db then return end
+    db.clicks = db.clicks or {}
+    WF:ClearRoute()
+    db.clicks[#db.clicks + 1] = string.format("%s | %s | step %s -> %s | arrow %s -> %s | now: %s", date("%H:%M:%S"), what,
+        tostring(before), tostring(WF.stepIndex), beforeTarget, target(), tostring(WF.step and (WF.step.text or WF.step.name)))
+    while #db.clicks > 40 do table.remove(db.clicks, 1) end
+end
+
 local function rowClick(row)
+    local before, beforeTarget = WF.stepIndex, target()
+    local r0 = row.data
+    WF.rowClickInner(row)
+    noteClick("line: " .. tostring(r0 and r0.text) .. (row.ctx and "" or " (not live)"), before, beforeTarget)
+end
+
+function WF.rowClickInner(row)
     local r, ctx = row.data, row.ctx
     if not r or r.label or not ctx then return end
     if r.stepIndex then
         WF:MarkStep(r.stepIndex)
         return
+    end
+    -- A line that is one part of a multi-part quest: finish that part's step,
+    -- so the arrow moves on to the next part.
+    if r.own and row.canComplete then
+        local i = WF:ObjectiveStep(plain(r.text))
+        if i then
+            WF:MarkStep(i)
+            return
+        end
     end
     local ticks = WF.char and WF.char.ticks
     if not ticks then return end
@@ -203,6 +236,10 @@ function WF:RenderLines(ctx, canComplete, withAlso)
             row.hl = hl
             row:SetScript("OnClick", WF.safe(rowClick))
             row.owner = f
+            -- dragging on a line still moves the window
+            row:RegisterForDrag("LeftButton")
+            row:SetScript("OnDragStart", function() local h = f:GetScript("OnDragStart") if h then h(f) end end)
+            row:SetScript("OnDragStop", function() local h = f:GetScript("OnDragStop") if h then h(f) end end)
             f.rows[i] = row
         end
         row.data, row.ctx, row.canComplete = r, ctx, canComplete
@@ -229,16 +266,54 @@ function WF:RenderLines(ctx, canComplete, withAlso)
     end
     for i = #data + 1, #f.rows do f.rows[i]:Hide() end
     f.rowsH = total
+    -- The chapter line sits under the last row (it used to hang off the old
+    -- single text block, which is now empty).
+    f.chapter:ClearAllPoints()
+    f.chapter:SetPoint("TOPLEFT", prev or f.title, "BOTTOMLEFT", 0, -5)
+    f.chapter:SetPoint("RIGHT", f, "RIGHT", -112, 0)
+    -- Clicking the step title marks the whole step complete.
+    if not f.titleBtn then
+        local b = CreateFrame("Button", nil, f)
+        b:SetPoint("TOPLEFT", f.title, "TOPLEFT", 0, 0)
+        b:SetPoint("BOTTOMRIGHT", f.title, "BOTTOMRIGHT", 0, 0)
+        local hl = b:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 0.82, 0, 0.10)
+        b:SetScript("OnClick", WF.safe(function(btn)
+            local before, beforeTarget = WF.stepIndex, target()
+            if btn.live then WF:Skip() end
+            noteClick("title" .. (btn.live and "" or " (not live)"), before, beforeTarget)
+        end))
+        b:RegisterForDrag("LeftButton")
+        b:SetScript("OnDragStart", function() local h = f:GetScript("OnDragStart") if h then h(f) end end)
+        b:SetScript("OnDragStop", function() local h = f:GetScript("OnDragStop") if h then h(f) end end)
+        b:SetScript("OnEnter", function(btn)
+            if not btn.live then return end
+            GameTooltip:SetOwner(btn, "ANCHOR_TOP")
+            GameTooltip:SetText("Click to mark this step complete")
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        f.titleBtn = b
+    end
+    f.titleBtn.live = ctx ~= nil and canComplete and not self.dng
+    f.titleBtn:EnableMouse(f.titleBtn.live and true or false)
 end
 
 -- Grow or shrink the window to fit however many objective lines there are.
 function WF:Layout()
     local f = self.frame
-    local h = 9 + f.title:GetStringHeight() + 5 + (f.rowsH or f.sub:GetStringHeight()) + 5 + math.max(f.chapter:GetStringHeight(), 16) + 9
+    local body = f.rowsH or f.sub:GetStringHeight()
+    local h = 9 + f.title:GetStringHeight() + 5 + body + (body > 0 and 4 or 0) + math.max(f.chapter:GetStringHeight(), 16) + 9
     f:SetHeight(math.max(74, h))
 end
 
 local function onUpdate(f, elapsed)
+    f.snapT = (f.snapT or 0) + elapsed
+    if f.snapT > 3 then
+        f.snapT = 0
+        WF:Snapshot(f.dist and f.dist:GetText())
+    end
     local holder = f.arrow
     if holder.bounce then
         holder.phase = (holder.phase or 0) + elapsed
@@ -251,10 +326,35 @@ local function onUpdate(f, elapsed)
     local route = WF:Route()
     local first = route and route[1]
     local last = route and route[#route]
-    local pc, pn, pw = WF:PlayerWorld()
     local facing = GetPlayerFacing()
-    local gc, gn, gw
-    if last then gc, gn, gw = WF:ToWorld(last[1], last[2], last[3]) end
+    -- Aim for the furthest point of the route that is on your continent:
+    -- the step itself, or the dock when the step is over the sea.
+    local gc, gn, gw, pc, pn, pw
+    if route then
+        for i = #route, 1, -1 do
+            local c, n, w = WF:ToWorld(route[i][1], route[i][2], route[i][3])
+            if c then
+                local a, b, d = WF:PlayerWorldFor(c)
+                if not gc or a == c then gc, gn, gw, pc, pn, pw = c, n, w, a, b, d end
+                if a == c then break end
+            end
+        end
+    end
+    if not gc then pc, pn, pw = WF:PlayerWorld() end
+    if WF.posApprox and gc then
+        -- The game gives no position here (a city without a player map):
+        -- the directions in the window still hold, the arrow cannot steer.
+        local via = first and first.via
+        local viaNow = via and (via.label or "checkpoint") or nil
+        if viaNow ~= f.lastVia or WF.navActive then
+            f.lastVia, WF.navActive = viaNow, false
+            WF:UpdateText()
+        end
+        WF.draw = nil
+        drawBall(f.arrow, 0.55, 0.55, 0.55, false)
+        f.dist:SetText("no position")
+        return
+    end
 
     if not WF.mapLine then
         f.t3 = (f.t3 or 0) + 1
@@ -281,7 +381,7 @@ local function onUpdate(f, elapsed)
         WF.draw, WF.navActive = nil, false
         drawBall(f.arrow, 0.55, 0.55, 0.55, false)
         -- Inside a dungeon the game gives addons no position at all.
-        f.dist:SetText((not pc and IsInInstance and IsInInstance()) and "in dungeon" or "far away")
+        f.dist:SetText((not pc and IsInInstance and IsInInstance()) and "in dungeon" or (pc and "other continent" or "far away"))
         return
     end
 
@@ -628,6 +728,36 @@ function WF:BuildMapLine()
                 l:Show()
             end
 
+            -- In a dungeon with a walkthrough: the boss route on the dungeon's
+            -- own map, numbered in walkthrough order.
+            local pins = WF.dng and WF.DungeonPins and WF:DungeonPins(open)
+            stats.pins = pins and #pins or 0
+            if pins then
+                local prevPin, nextFound
+                for _, pin in ipairs(pins) do
+                    local dead = WF.dngDead and WF.dngDead[pin.name]
+                    if prevPin then seg(prevPin.x, prevPin.y, pin.x, pin.y, 1, 0.82, 0, 0.8, thick) end
+                    prevPin = pin
+                    usedM = usedM + 1
+                    local m = marker(usedM)
+                    m:SetSize(22, 22)
+                    m:SetScale(1 / cs)
+                    m:ClearAllPoints()
+                    m:SetPoint("CENTER", canvas, "TOPLEFT", pin.x * w * cs, -pin.y * h * cs)
+                    m.num:SetText(pin.order < 50 and tostring(pin.order) or "?")
+                    m.tip = pin.name .. (pin.tips and ("\n- " .. table.concat(pin.tips, "\n- ")) or "")
+                    if dead then
+                        m.fill:SetVertexColor(0.35, 0.35, 0.35)
+                    elseif not nextFound then
+                        nextFound = true
+                        m.fill:SetVertexColor(0.85, 0.6, 0)
+                    else
+                        m.fill:SetVertexColor(0.1, 0.45, 0.85)
+                    end
+                    m:Show()
+                end
+            end
+            if not pins then
             -- 1. The leg you are on: you, any checkpoints, the target.
             local pp = C_Map.GetPlayerMapPosition(open, "player")
             local route = WF:Route()
@@ -706,6 +836,7 @@ function WF:BuildMapLine()
                     m:Show()
                 end
             end
+            end -- not a dungeon map
         end
         for i = usedL + 1, #lines do lines[i]:Hide() end
         for i = usedM + 1, #markers do markers[i]:Hide() end

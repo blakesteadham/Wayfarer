@@ -5,10 +5,8 @@ const {lua, lauxlib, lualib, to_luastring} = fengari;
 const fs = require('fs');
 const L = lauxlib.luaL_newstate(); lualib.luaL_openlibs(L);
 const [race, cls, faction, startLevel, verbose] = process.argv.slice(2);
-const W = (process.env.WF_DIR || require('path').join(__dirname, '..', '..', 'addon', 'Wayfarer')) + '/';
-// Guide files in the order the addon itself loads them (from the .toc).
-const tocGuides = fs.readFileSync(W + 'Wayfarer.toc', 'utf8').split(/\r?\n/).filter(l => /^Guides\\/.test(l)).map(l => l.trim().replace(/\\/g, '/'));
-const files = ['Core.lua', 'Data/Quests.lua'].concat(process.env.GUIDES ? process.env.GUIDES.split(',') : tocGuides);
+const W = '/home/claude/Wayfarer/';
+const files = ['Core.lua', 'Data/Quests.lua'].concat((process.env.GUIDES || 'Guides/Gen_Alliance.lua,Guides/Gen_Horde.lua').split(','));
 const set = (k, v) => { lua.lua_pushstring(L, to_luastring(v)); lua.lua_setglobal(L, to_luastring(k)); };
 files.forEach((f, i) => set('SRC' + i, fs.readFileSync(W + f, 'utf8')));
 set('FILES', files.join(','));
@@ -22,6 +20,7 @@ local dummy = setmetatable({}, { __index = function() return function() end end 
 function CreateFrame() return dummy end
 SlashCmdList = {}
 function GetTime() return 0 end
+function IsInInstance() return false end
 function date() return "" end
 C_Timer = { After = function() end, NewTicker = function() end }
 function UnitLevel() return level end

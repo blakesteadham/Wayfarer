@@ -51,3 +51,16 @@ executed.
 - The simulator assumes an XP rate; the data has no quest XP values.
 - About 290 older quests per faction have no Forever play-trace behind their
   giver, so a few NPCs may not be where the data says.
+
+## Current state (0.22.2)
+
+- `addon/Wayfarer` is the addon exactly as installed. Copy that folder into
+  `World of Warcraft/_forever_/Interface/AddOns`.
+- `addon/Wayfarer/Guides/Tuning.lua` holds hand tuning on top of the generated
+  guides (chapter moves, cuts, extra dungeon stops, reputation gates). Its
+  positions are tied to the generated files that are checked in. **Do not
+  regenerate `Gen_Alliance.lua` / `Gen_Horde.lua` and ship them without
+  re-checking `Tuning.lua`** (`node tools/sim/tunecheck.js addon/Wayfarer`).
+- `tools/qdb/route.py` is ahead of the checked-in guides in one respect: it
+  already knows about invisible "credit" markers. The checked-in guides had
+  those seven lines patched by hand instead.

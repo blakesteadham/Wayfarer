@@ -67,8 +67,25 @@ function WF:DungeonSync()
     if sectionOf(d, self.dngIndex) == sub then return end
     for j, st in ipairs(d.steps) do
         if st.sub == sub then
-            self.dngIndex = j
-            save(self)
+            local ok = j > self.dngIndex
+            if not ok then
+                -- Going back is only right when you are entering a wing you
+                -- have not done: none of its bosses dead yet. Walking back
+                -- through an area you cleared must not rewind the walkthrough.
+                ok = true
+                local w = j
+                while w > 1 and not d.steps[w].wing do w = w - 1 end
+                local k = w
+                repeat
+                    local b = d.steps[k].boss
+                    if b and self.dngDead and self.dngDead[b] then ok = false end
+                    k = k + 1
+                until not d.steps[k] or d.steps[k].wing
+            end
+            if ok then
+                self.dngIndex = j
+                save(self)
+            end
             break
         end
     end
@@ -84,7 +101,7 @@ function WF:CheckDungeon()
         local saved = self.char and self.char.dng
         local fresh = saved and saved.key == d.key and (time() - (saved.t or 0)) < 6 * 3600
         self.dngIndex = fresh and math.min(saved.i or 1, #d.steps) or 1
-        self.dngSub, self.dngTip = nil, nil
+        self.dngSub, self.dngTip, self.dngPins = nil, nil, nil
         note(self, "enter", (name or "?") .. " at step " .. self.dngIndex)
         self:Print("Dungeon walkthrough: " .. d.name .. ". Use < and > on the guide window to step through it; Shift-click jumps a whole section.")
     elseif not d and self.dng then
@@ -142,6 +159,11 @@ local function lookAt(self, unit)
     if not d then return end
     local name = try(UnitName, unit)
     if type(name) ~= "string" then return end
+    -- Inside instances this client hands addons unit names as "secret"
+    -- values that cannot be compared or used as table keys. Nothing can be
+    -- looked up from one, so there are no target notes in that case.
+    if issecretvalue and issecretvalue(name) then return end
+    if not pcall(function() return d.mobs[name] end) then return end
     local class = try(UnitClassification, unit)
     if class == "elite" or class == "rareelite" or class == "worldboss" or class == "rare" then
         self.dngSeen = self.dngSeen or {}
@@ -162,7 +184,8 @@ end
 function WF:DungeonText()
     local f, d = self.frame, self.dng
     local st = d.steps[self.dngIndex]
-    local lines = { st.text }
+    local lines = {}
+    if st.text then lines[1] = st.text end
     for _, tip in ipairs(st.tips or {}) do lines[#lines + 1] = "|cffffd100-|r " .. tip end
     for id, text in pairs(st.quests or {}) do
         if try(C_QuestLog.GetLogIndexForQuestID, id) then lines[#lines + 1] = "|cff66ccffQuest:|r " .. text end
@@ -178,6 +201,43 @@ function WF:DungeonText()
     f.run:Hide()
     f.back:Show()
     f.fwd:Show()
+end
+
+-- Boss positions on the dungeon's own map, in walkthrough order. They come
+-- from the game's encounter list (the same data its map uses for boss
+-- icons), so nothing here is hand-placed. Nil when this client has none.
+function WF:DungeonPins(mapID)
+    local d = self.dng
+    if not d or not mapID then return nil end
+    self.dngPins = self.dngPins or {}
+    local c = self.dngPins[mapID]
+    if c == nil then
+        c = false
+        local list = C_EncounterJournal and try(C_EncounterJournal.GetEncountersOnMap, mapID)
+        local info = C_Map and try(C_Map.GetMapInfo, mapID)
+        note(self, "map", mapID .. "|" .. tostring(info and info.name) .. "|encounters " .. tostring(type(list) == "table" and #list or "unavailable"))
+        if type(list) == "table" and #list > 0 then
+            local order, tips, n = {}, {}, 0
+            for _, st in ipairs(d.steps) do
+                if st.boss then
+                    n = n + 1
+                    order[st.boss], tips[st.boss] = n, st.tips
+                end
+            end
+            c = {}
+            for _, e in ipairs(list) do
+                local name = e.encounterID and try(EJ_GetEncounterInfo, e.encounterID)
+                if type(name) == "string" and e.mapX and e.mapY then
+                    c[#c + 1] = { name = name, x = e.mapX, y = e.mapY, order = order[name] or (50 + #c), tips = tips[name] }
+                    note(self, "pin", string.format("%s|%.3f|%.3f|%s", name, e.mapX, e.mapY, tostring(order[name])))
+                end
+            end
+            table.sort(c, function(a, b) return a.order < b.order end)
+            if #c == 0 then c = false end
+        end
+        self.dngPins[mapID] = c
+    end
+    return c or nil
 end
 
 local ev = CreateFrame("Frame")
