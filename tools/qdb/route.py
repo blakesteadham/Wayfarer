@@ -1095,6 +1095,7 @@ def root_cause(qid, seen=()):
         if not q: return 'unknown quest %d' % qid
         if qid in HIDDEN: return 'hidden'
         return 'filtered (repeatable, profession, reputation, event...)'
+    if 'no longer available' in str(x.text or '').lower(): return 'the data itself says this quest is no longer in the game'
     if x.scarce: return 'scarce drop: ' + x.scarce
     if x.elite: return 'elite'
     if not x.givers: return 'no giver in data'

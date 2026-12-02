@@ -377,6 +377,27 @@ WF:AddRepQuests(576, 4, "Timbermaw Hold", {
 })
 
 ---------------------------------------------------------------------------
+-- Quests that no longer exist
+---------------------------------------------------------------------------
+-- The Nightmare Incursion missions (Field Captain Arunnel in Feralas, Field
+-- Captain Korlian in the Hinterlands) were still in the route: the quest
+-- data lists them with a giver and a position, but its own text for each
+-- says "This quest is no longer available within the game", and the NPCs
+-- are not there. (Blake, level 52, sent to an empty spot at Feralas 48, 12.)
+-- Every step of every such quest is cut, in every chapter.
+local GONE = {}
+for _, q in ipairs({
+    81786, 81787, 81789, 81817, 81820, 81830, 81833, 81834, 81835, 81838,
+    81850, 81851, 81852, 81855, 81856, 81858, 81859, 81860, 81861, 81864,
+    81865, 81867, 81872, 81873, 81874
+}) do GONE[q] = true end
+for _, g in ipairs(WF.guides) do
+    for _, st in ipairs(g.steps) do
+        if st.q and GONE[st.q] then st.cut = true end
+    end
+end
+
+---------------------------------------------------------------------------
 -- Level labels back in step
 ---------------------------------------------------------------------------
 -- Moving chapters and adding dungeon stops leaves the neighbours' labels
