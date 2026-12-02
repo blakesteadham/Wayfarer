@@ -4292,7 +4292,7 @@ WF:AddGuide({
         S("accept", 4321, 490, 41.92, 2.7, "Talk to J.D. Collie"),
         S("turnin", 4321, 490, 41.92, 2.7, "Talk to J.D. Collie"),
         S("turnin", 4501, 490, 43.62, 8.5, "Talk to Spraggle Frock"),
-        S("turnin", 4142, 357, 45.12, 25.57, "In Feralas: talk to Gregan Brewspewer"),
+        S("turnin", 4142, 357, 45.12, 25.57, "In Feralas: take the Bloodpetal Muigin gave you (it is in your bags) to Gregan Brewspewer"),
     },
 })
 
