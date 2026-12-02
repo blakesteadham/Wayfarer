@@ -11,7 +11,7 @@ const set = (k, v) => { lua.lua_pushstring(L, to_luastring(v)); lua.lua_setgloba
 files.forEach((f, i) => set('SRC' + i, fs.readFileSync(W + f, 'utf8')));
 set('FILES', files.join(','));
 set('P_RACE', race); set('P_CLASS', cls); set('P_FACTION', faction); set('P_LEVEL', startLevel || '1'); set('RUN', process.env.RUN || ''); set('LEFT', process.env.LEFT || ''); set('PIN', process.env.PIN || ''); set('NAME', process.env.NAME || ''); set('VERBOSE', verbose || '');
-set('SUB', process.env.HERE || ''); set('ZONES', process.env.ZONES || ''); set('ACCEPT', process.env.ACCEPT || ''); set('READYQ', process.env.READYQ || ''); set('MANUAL', process.env.MANUAL || ''); set('DONEQ', process.env.DONEQ || ''); set('LOGQ', process.env.LOGQ || '');
+set('SUB', process.env.HERE || ''); set('ZONES', process.env.ZONES || ''); set('ACCEPT', process.env.ACCEPT || ''); set('LOGCAP', process.env.LOGCAP || '25'); set('NOADOPT', process.env.NOADOPT || ''); set('UNPIN', process.env.UNPIN || ''); set('READYQ', process.env.READYQ || ''); set('MANUAL', process.env.MANUAL || ''); set('DONEQ', process.env.DONEQ || ''); set('LOGQ', process.env.LOGQ || '');
 const src = `
 unpack = unpack or table.unpack
 loadstring = loadstring or load
@@ -43,7 +43,7 @@ C_QuestLog = {
   ReadyForTurnIn = function(id) return log[id] == "done" end,
   GetQuestObjectives = function(id) return nil end,
   GetNumQuestLogEntries = function() local c = 0 for _ in pairs(log) do c = c + 1 end return c, c end,
-  GetMaxNumQuestsCanAccept = function() return 25 end,
+  GetMaxNumQuestsCanAccept = function() return tonumber(LOGCAP) or 25 end,
   GetInfo = function() return nil end,
 }
 local prints = {}
@@ -93,6 +93,8 @@ local out = io.write
 local function replan()
   WF:Reevaluate(true)
 end
+-- EARLYZONE
+if UNPIN ~= "" then local z = "Area" .. (ZONES:match("%d+") or "") ; function GetRealZoneText() return z end ; local said = {} ; SAID = said ; function WF:Print(m) said[#said + 1] = tostring(m) end end
 for q in DONEQ:gmatch("%d+") do completed[tonumber(q)] = true end
 for q in LOGQ:gmatch("%d+") do log[tonumber(q)] = "open" end
 for q in READYQ:gmatch("%d+") do log[tonumber(q)] = "done" end
@@ -113,6 +115,25 @@ if ACCEPT ~= "" then
   log[tonumber(ACCEPT)] = "open" ; WF:SettleByQuest(1, tonumber(ACCEPT)) ; WF:Refresh() ; show("pick up quest " .. ACCEPT .. " there")
 end
 WF.adoptNow = true ; WF:Refresh() ; show("press Re-evaluate there")
+if UNPIN ~= "" then
+  local said = SAID
+  out("after the chosen chapter runs out -> [" .. tostring(WF.guide and WF.guide.title) .. "] " .. tostring(WF.step and WF.step.text) .. "\\n")
+  for _, m in ipairs(said) do out("  chat: " .. m .. "\\n") end
+  os.exit(0)
+end
+-- NEXT8: play the next few steps forward as the game would
+do
+  local shown = 0
+  for _ = 1, 12 do
+    WF.adoptNow = (shown == 0 and NOADOPT == "") or nil ; if NOADOPT ~= "" then WF.char.cur = nil end ; WF:Refresh()
+    local st, g = WF.step, WF.guide
+    if not st then break end
+    out(string.format("  %d. [%s] %s (%s%s)\\n", shown + 1, (g.title or g.key):sub(1, 34), tostring(st.text):sub(1, 70), tostring(st.t), st.q and (" q" .. st.q) or ""))
+    shown = shown + 1
+    WF.manual[g.key .. ":" .. WF.stepIndex] = true
+    if st.t == "accept" and st.q then log[st.q] = "open" elseif st.t == "turnin" and st.q then log[st.q] = nil ; completed[st.q] = true elseif st.t == "do" and st.q then log[st.q] = "done" end
+  end
+end
 out("chapters with something to do, in order:\\n")
 for _, g in ipairs(WF.chapters) do
   local n, firstTxt = 0, nil

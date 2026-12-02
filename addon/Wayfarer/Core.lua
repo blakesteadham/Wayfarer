@@ -21,7 +21,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.23.2"
+WF.version = "0.23.3"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))
@@ -1324,10 +1324,17 @@ function WF:Refresh()
     local first = chapters[1]
     if first and first.pinned and self.guide ~= first and not self.db.free and not self.unpinning then
         self.unpinning = true
-        self:Print((first.title or "That chapter") .. " is finished. Back on the automatic route.")
         self.char.pin = nil
+        -- Carry on from where the character really is (quest log first,
+        -- then the zone you stand in), not from the earliest chapter that
+        -- still has something in it.
+        self.char.cur = nil
+        self.adoptNow = true
         self:Reevaluate(true)
         self.unpinning = nil
+        local name = (first.title or "That chapter"):gsub(":.*$", "")
+        self:Print(name .. " is finished: nothing is left in it for this character. Next: "
+            .. ((self.guide and self.guide ~= first and self.guide.title) or "the automatic route") .. ".")
         return
     end
     -- Stop previewing once your real step moves on.
