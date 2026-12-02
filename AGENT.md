@@ -72,3 +72,18 @@ Releases: when a push to main carries a new version in `Wayfarer.toc`,
 `.github/workflows/release.yml` publishes a GitHub release with `Wayfarer.zip`
 attached (Blake chose this on 2026-12-01). That release is what his phone
 installs, so **every change that should reach the phone needs a version bump**.
+
+## Step order inside a chapter
+
+`tools/qdb/resequence.py` re-plans the order of steps inside generated zone
+chapters (empty the hub first, no work at a place while a quest you could
+have has work there too, hand in together). It moves step lines verbatim and
+keeps a chapter's new order only if it is not longer and has fewer late
+pick-ups. Run without `--write` it is the check: its last line must report 0
+late pick-ups for the chapters it covers.
+
+    python3 tools/qdb/resequence.py data/forever.json addon/Wayfarer/Guides/Gen_Alliance.lua --from 53.5
+
+Applied so far: both factions, chapters from level 53.5 up (2026-12-01).
+The engine has the same rule live (`WF:NearbyFirst`): pick-ups, ready
+hand-ins and flight paths a short walk away come before a trip.

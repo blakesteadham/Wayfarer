@@ -21,7 +21,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.23.5"
+WF.version = "0.24.0"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))
@@ -1243,7 +1243,11 @@ function WF:Refresh()
                         break
                     end
                 end
-                if self.step then return g end
+                if self.step then
+                    local ok, j = pcall(self.NearbyFirst, self, g, self.stepIndex)
+                    if ok and j then self.stepIndex, self.step = j, g.steps[j] end
+                    return g
+                end
             end
         end
         local function front(g)
@@ -1575,6 +1579,46 @@ local function stepWorld(self, st)
     local map = st.zone and st.x and self:ZoneID(st.zone)
     if not map then return nil end
     return self:ToWorld(map, st.x / 100, st.y / 100)
+end
+
+-- Where you stand counts inside a chapter too. The steps are in a planned
+-- order, but you can arrive part-way through it or at the other end of the
+-- zone. If the step that is next in line is a trip away while a quest you can
+-- take, a hand-in that is ready or a flight path is a short walk from you,
+-- that comes first: empty the place you are in before travelling.
+-- Only pick-ups, ready hand-ins and flight paths jump the queue; work on
+-- quests stays in its planned order.
+function WF:NearbyFirst(g, i0)
+    if not g.gen or g.dungeon or self.posApprox or self.db.nearFirst == false then return nil end
+    local c0, n0, w0 = stepWorld(self, g.steps[i0])
+    if not c0 then return nil end
+    local pc, pn, pw = self:PlayerWorldFor(c0)
+    if not pc or self.posApprox then return nil end
+    local d0 = (pc == c0) and math.sqrt((n0 - pn) ^ 2 + (w0 - pw) ^ 2) or math.huge
+    if d0 <= 150 then return nil end
+    local best, bestD
+    for j = i0 + 1, #g.steps do
+        local st = g.steps[j]
+        local t = st.t
+        if (t == "accept" or t == "turnin" or t == "fp") and not st.after and not self:IsDone(g, j) then
+            local ok = true
+            if t == "turnin" then
+                local id = self:QID(st)
+                ok = id and inLog(id) and ready(id) or false
+            elseif t == "accept" then
+                ok = not self:NotYet(g, j) and self:QuestFits(st.q)
+            end
+            if ok then
+                local c, n, w = stepWorld(self, st)
+                if c == pc then
+                    local d = math.sqrt((n - pn) ^ 2 + (w - pw) ^ 2)
+                    if d <= 150 and (not bestD or d < bestD) then best, bestD = j, d end
+                end
+            end
+        end
+    end
+    if best and d0 - bestD > 120 then return best end
+    return nil
 end
 
 -- Do you already have the flight path this step is for?
