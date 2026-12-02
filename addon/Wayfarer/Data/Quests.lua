@@ -8802,4 +8802,14 @@ WF.Provided = {
 [99134]={286176,"Executor's Motivator"},
 [99158]={286355,"Crate of Candles"},
 }
+WF.Wander = {
+[1220]="Theramore Lieutenant moves around. If they are not at the arrow, look between 65, 47 and 67, 51.",
+[1560]="Tooga moves around. If they are not at the arrow, look between 29, 61 and 32, 74.",
+[8367]="Horde Warbringer moves around. If they are not at the arrow, look between 47, 9 and 65, 35.",
+[8369]="Horde Warbringer moves around. If they are not at the arrow, look between 47, 9 and 65, 35.",
+[8430]="Horde Warbringer moves around. If they are not at the arrow, look between 47, 9 and 65, 35.",
+[8439]="Horde Warbringer moves around. If they are not at the arrow, look between 47, 9 and 65, 35.",
+[97540]="Tooga moves around. If they are not at the arrow, look between 29, 61 and 32, 74.",
+[98893]="Horde Warbringer moves around. If they are not at the arrow, look between 47, 9 and 65, 35.",
+}
 -- HINTS END

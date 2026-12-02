@@ -398,6 +398,27 @@ for _, g in ipairs(WF.guides) do
 end
 
 ---------------------------------------------------------------------------
+-- Not for a levelling route
+---------------------------------------------------------------------------
+-- Battleground quests: handed out by the Horde Warbringer and the Alliance
+-- Brigadier General, done in Alterac Valley, Arathi Basin, Warsong Gulch and
+-- the Darkspear Islands. They were in the route as if they were zone quests.
+-- Tooga's Quest and its follow-up Oasis (Tanaris): Tooga walks a long path
+-- (warcraft.wiki.gg: "wanders around east of the north end of Thistleshrub
+-- Valley"), is gone while someone else is walking him, and the quest is a
+-- timed 30-minute escort across the whole zone. Blake was sent to a spot
+-- where he was not. To have it back, take its two numbers out of this list.
+for _, q in ipairs({
+    8367, 8369, 8371, 8375, 8396, 8403, 8430, 8439, 98893, 98901,
+    1560, 97540,
+}) do GONE[q] = true end
+for _, g in ipairs(WF.guides) do
+    for _, st in ipairs(g.steps) do
+        if st.q and GONE[st.q] then st.cut = true end
+    end
+end
+
+---------------------------------------------------------------------------
 -- Level labels back in step
 ---------------------------------------------------------------------------
 -- Moving chapters and adding dungeon stops leaves the neighbours' labels

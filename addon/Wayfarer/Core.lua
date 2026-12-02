@@ -22,7 +22,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.25.1"
+WF.version = "0.25.2"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))
@@ -318,6 +318,9 @@ function WF:StepHints(s)
     if brief and (t == "do" or (t == "turnin" and have and not ready(q))) then
         out[#out + 1] = brief
     end
+    -- A quest giver who walks about: the arrow knows only one spot on the path.
+    local w = self.Wander and self.Wander[q]
+    if w and t == "accept" and not have then out[#out + 1] = w end
     local p = self.Provided and self.Provided[q]
     if p and have and t ~= "accept" then
         local n = carried(p[1])
