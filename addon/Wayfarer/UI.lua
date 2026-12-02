@@ -47,6 +47,7 @@ local verbs = { accept = "Accept", turnin = "Turn in", ["do"] = "Quest", ["goto"
 function WF:UpdateText()
     local f = self.frame
     if not f then return end
+    f.hints, f.hintWarn = false, false
     if self.dng and self.DungeonText then
         -- Inside a dungeon with a walkthrough: that takes over the window.
         self:DungeonText()
@@ -83,6 +84,7 @@ function WF:UpdateText()
             sub = "Needs level " .. s.minLevel
         end
         f.sub:SetText(sub or "")
+        f.hints, f.hintWarn = self:StepHints(s)
         if viewing then
             local where = self.stepIndex and ("you are on " .. self.stepIndex) or "guide complete"
             f.chapter:SetText(string.format("|cffffd100Viewing %d/%d|r  (%s)", index, #self.guide.steps, where))
@@ -205,6 +207,11 @@ function WF:RenderLines(ctx, canComplete, withAlso)
     local data = {}
     for line in (text .. "\n"):gmatch("(.-)\n") do
         if line ~= "" then data[#data + 1] = { text = line, own = true } end
+    end
+    -- Plain instructions for the step: read-only lines under its objectives.
+    for _, line in ipairs(type(f.hints) == "table" and f.hints or {}) do
+        local isWarn = f.hintWarn == true and line:find("^You don't have")
+        data[#data + 1] = { text = (isWarn and "|cffff7060" or "|cffb0b0b0") .. line .. "|r", label = true }
     end
     local list = withAlso and self:AlsoHereList()
     if list then

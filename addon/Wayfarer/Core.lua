@@ -12,6 +12,7 @@ local defaults = {
     miniLine = true,  -- dotted trail on the minimap
     pathing = false,  -- experimental: route along ground you have walked before
     skipGrey = true,  -- leave out quests that are grey to you
+    hints = true,     -- plain instructions under each step
     looseEnds = true, -- fold in quests from your log that the route does not cover
     record = true,    -- log where quests are accepted / turned in
     arrive = 3,       -- yards from the target before the arrow becomes the "here" marker
@@ -21,7 +22,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.24.1"
+WF.version = "0.25.0"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))
@@ -290,6 +291,54 @@ function WF:ObjectiveLines(id)
     end
     if #lines == 0 then return nil end
     return table.concat(lines, "\n")
+end
+
+-- How many of an item you carry (bags only).
+local function carried(itemID)
+    local n
+    if type(C_Item) == "table" and C_Item.GetItemCount then n = try(C_Item.GetItemCount, itemID) end
+    if type(n) ~= "number" and type(GetItemCount) == "function" then n = try(GetItemCount, itemID) end
+    return type(n) == "number" and n or nil
+end
+
+-- Plain instructions for a step, beyond its one-line title:
+--   * what the quest asks, in the game's own words
+--   * the item the quest handed you: that it is in your bags, or, if it is
+--     not and the quest cannot be finished without it, how to get it back
+-- Returns a list of lines (possibly empty). The second result is true when
+-- one of them is a warning.
+function WF:StepHints(s)
+    local out, warn = {}, false
+    if not s or not s.q or self.db.hints == false then return out, warn end
+    local q = self:QID(s)
+    if not q then return out, warn end
+    local t = s.t
+    local have = inLog(q)
+    local brief = self.Brief and self.Brief[q]
+    if brief and (t == "do" or (t == "turnin" and have and not ready(q))) then
+        out[#out + 1] = brief
+    end
+    local p = self.Provided and self.Provided[q]
+    if p and have and t ~= "accept" then
+        local n = carried(p[1])
+        if n == 0 and not ready(q) then
+            -- Nothing done on the quest yet either: the item is simply gone.
+            local progressed = false
+            for _, o in ipairs(try(C_QuestLog.GetQuestObjectives, q) or {}) do
+                if o.finished or (o.numFulfilled and o.numFulfilled > 0) then progressed = true break end
+            end
+            if not progressed then
+                local fact = self.Q and self.Q[q]
+                local giver = fact and fact[6] and fact[6][4]
+                out[#out + 1] = "You don't have the " .. p[2] .. " this quest gives you. Abandon the quest and take it again"
+                    .. (giver and (" from " .. giver) or "") .. " to get another."
+                warn = true
+            end
+        elseif n and n > 0 then
+            out[#out + 1] = (t == "turnin" and "Bring the " or "Use the ") .. p[2] .. " from your bags."
+        end
+    end
+    return out, warn
 end
 
 -- Are all of a quest's objectives finished except the one named?
