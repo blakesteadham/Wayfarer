@@ -4243,7 +4243,7 @@ WF:AddGuide({
         S("do", 4503, 490, 53.3, 62.81, "Collect Webbed Diemetradon Scale from Young Diemetradon, Diemetradon and others", "Webbed Diemetradon Scale"),
         S("do", 3881, 490, 38.45, 66.06, "Collect Research Equipment from Research Equipment", "Research Equipment"),
         S("do", 3882, 490, 32.09, 74.97, "Collect Dinosaur Bone from Stegodon, Plated Stegodon and others"),
-        S("do", 3883, 490, 48.69, 85.32, "Collect Hive Wall Sample from Gorishi Hive Hatchery", nil, "a2"),
+        S("do", 3883, 490, 48.69, 85.32, "Use the Unused Scraping Vial in a Gorishi hatchery chamber: underground in the Slithering Scar tunnels, a room with hanging larval pods", nil, "a2"),
         S("do", 4503, 490, 25.74, 41.24, "Collect Webbed Pterrordax Scale from Fledgling Pterrordax, Pterrordax and others", "Webbed Pterrordax Scale", "a12"),
         S("turnin", 4503, 490, 44.23, 11.59, "Talk to Shizzle"),
         S("turnin", 4141, 490, 42.94, 9.64, "Talk to Muigin"),

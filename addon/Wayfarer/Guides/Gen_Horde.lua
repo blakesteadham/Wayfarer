@@ -3839,7 +3839,7 @@ WF:AddGuide({
         S("do", 4145, 490, 51.13, 63.29, "Talk to Bloodpetal Flayer", "Bloodpetal Flayer", "a10"),
         S("do", 3881, 490, 38.45, 66.06, "Collect Research Equipment from Research Equipment", "Research Equipment"),
         S("do", 3882, 490, 32.09, 74.97, "Collect Dinosaur Bone from Stegodon, Plated Stegodon and others"),
-        S("do", 3883, 490, 48.69, 85.32, "Collect Hive Wall Sample from Gorishi Hive Hatchery", nil, "a3"),
+        S("do", 3883, 490, 48.69, 85.32, "Use the Unused Scraping Vial in a Gorishi hatchery chamber: underground in the Slithering Scar tunnels, a room with hanging larval pods", nil, "a3"),
         S("turnin", 9052, 490, 71.64, 75.96, "Talk to Torwa Pathfinder"),
         S("do", 4284, 490, 73.74, 63.03, "Collect Red Power Crystal from Red Power Crystal", "Red Power Crystal", "a13"),
         S("do", 4284, 490, 73.74, 63.03, "Collect Yellow Power Crystal from Yellow Power Crystal", "Yellow Power Crystal", "a13"),
