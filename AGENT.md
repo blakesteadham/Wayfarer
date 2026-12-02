@@ -84,6 +84,6 @@ late pick-ups for the chapters it covers.
 
     python3 tools/qdb/resequence.py data/forever.json addon/Wayfarer/Guides/Gen_Alliance.lua --from 53.5
 
-Applied so far: both factions, chapters from level 53.5 up (2026-12-01).
+Applied to every zone chapter of both factions, levels 1 to 60 (2026-12-02).
 The engine has the same rule live (`WF:NearbyFirst`): pick-ups, ready
 hand-ins and flight paths a short walk away come before a trip.

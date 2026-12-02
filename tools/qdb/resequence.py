@@ -240,7 +240,9 @@ def main():
         lvl = re.search(r'level ([\d.]+)', title)
         s0 = next(k for k in range(i, j) if L[k].strip() == 'steps = {')
         s1 = next(k for k in range(j, s0, -1) if L[k].strip() == '},')
-        ok = 'dungeon = true' not in head and 'races = ' not in head and lvl and float(lvl.group(1)) >= lo and 'side trip' not in title
+        # every zone chapter: starting zones and side trips included
+        start = float(lvl.group(1)) if lvl else 0.0
+        ok = 'dungeon = true' not in head and start >= lo
         if ok:
             units, lines = [], L[s0 + 1:s1]
             for n, line in enumerate(lines):
