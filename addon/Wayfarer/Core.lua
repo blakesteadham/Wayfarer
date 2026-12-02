@@ -22,7 +22,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.25.0"
+WF.version = "0.25.1"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))
@@ -950,6 +950,14 @@ function WF:IsDone(g, i)
     local step = g.steps[i]
     if step.cut then return true end -- taken out of the route (Guides/Tuning.lua)
     if self.manual[key(g, i)] then return true end
+    -- Quests from your log that the route does not cover are offered only
+    -- where you stand. They never send you to another zone, let alone
+    -- across the sea (Blake: flown from Tanaris to Theramore for the boat to
+    -- hand in an old class quest in Alterac, while the route wanted Tanaris).
+    if g.loose then
+        local zone = GetRealZoneText and GetRealZoneText() or ""
+        if step.zone and zone ~= "" and step.zone ~= zone then return true end
+    end
     -- A zone that is behind you: only what you still carry from it counts,
     -- and only while you happen to be in the zone where that step is. You
     -- are never sent back there for it.
@@ -1175,13 +1183,24 @@ function WF:PastDungeon(g)
     return g.runLv and UnitLevel("player") >= g.runLv + 4 or false
 end
 
+-- A chapter is ahead of you when the route means you to start it more than
+-- a level above where you are (the first level in its name). Carrying a few
+-- of its quests early is no reason to go there yet.
+function WF:Ahead(g)
+    if g.startLv == nil then
+        local t = (g.titles and self.home and g.titles[self.home]) or g.title or ""
+        g.startLv = tonumber(t:match(": level ([%d.]+)")) or tonumber(t:match("around level ([%d.]+)$")) or false
+    end
+    return g.startLv and g.startLv > UnitLevel("player") + 1 or false
+end
+
 -- The zone chapter you are in the middle of, judged by your quest log: the
 -- one you carry the most quests from (two at least). Zones behind you and
 -- dungeon stops do not count.
 function WF:ChapterInProgress()
     local best, bestN
     for _, g in ipairs(self.chapters or {}) do
-        if g.gen and not g.dungeon and not g.loose and not self:Behind(g) then
+        if g.gen and not g.dungeon and not g.loose and not self:Behind(g) and not self:Ahead(g) then
             local n, seen = 0, {}
             for _, st in ipairs(g.steps) do
                 if st.q and not st.cut and not seen[st.q] and (st.t == "turnin" or st.t == "do") and inLog(self:QID(st)) then
@@ -1205,7 +1224,7 @@ function WF:SettleByQuest(...)
         if type(v) == "number" then ids[v] = true end
     end
     for _, g in ipairs(self.chapters) do
-        if g.gen and not g.dungeon and g ~= self.guide then
+        if g.gen and not g.dungeon and g ~= self.guide and not self:Ahead(g) and not self:Behind(g) then
             for _, st in ipairs(g.steps) do
                 if st.t == "accept" and st.q and ids[st.q] and not st.cut and (self.Q == nil or self.Q[st.q]) then
                     self.char.cur = g.key
@@ -1358,7 +1377,7 @@ function WF:Refresh()
             local before, beforeI, beforeG = self.step, self.stepIndex, self.guide
             local pick
             for _, g in ipairs(chapters) do
-                if g.gen and not g.dungeon and g ~= got and g.levels and g.levels[1] <= lvl + 1 and not self:Behind(g) and self:ChapterZone(g) == zone then
+                if g.gen and not g.dungeon and g ~= got and g.levels and g.levels[1] <= lvl + 1 and not self:Behind(g) and not self:Ahead(g) and self:ChapterZone(g) == zone then
                     -- its next step must itself be here, not an errand elsewhere
                     if find({ g }) == g and self.step.zone == zone then pick = g break end
                 end
