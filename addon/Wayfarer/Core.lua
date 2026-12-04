@@ -22,7 +22,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.26.0"
+WF.version = "0.26.1"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))
@@ -1116,7 +1116,11 @@ function WF:NotYet(g, i)
     -- An earlier quest it depends on is not finished yet.
     -- (Generated chapters only: hand-written ones were ordered and tested by hand.)
     if g.gen and type(st.q) == "number" and not self:PrereqsMet(st.q) then return true end
-    local at = self.deferred and self.deferred[key(g, i)]
+    -- Set aside because it was not on offer (WF:Defer). Kept with the
+    -- character, so a /reload or a chapter change cannot bring it back
+    -- and send you across the world to an NPC who has nothing for you.
+    local kept = self.char and self.char.deferred
+    local at = (self.deferred and self.deferred[key(g, i)]) or (kept and kept[key(g, i)])
     return at ~= nil and lvl <= at
 end
 
@@ -1276,6 +1280,10 @@ function WF:Defer()
     if not (g and i and st and st.t == "accept") or self.view then return end
     self.deferred = self.deferred or {}
     self.deferred[key(g, i)] = UnitLevel("player")
+    if self.char then
+        self.char.deferred = self.char.deferred or {}
+        self.char.deferred[key(g, i)] = UnitLevel("player")
+    end
     -- Second time you have stood here with nothing on offer: the NPC or the
     -- quest is not there for you. Drop it for good rather than keep returning.
     local tries = self.char and self.char.tries
@@ -1316,6 +1324,8 @@ function WF:Refresh()
                 end
                 if self.step then
                     local ok, j = pcall(self.NearbyFirst, self, g, self.stepIndex)
+                    if ok and j then self.stepIndex, self.step = j, g.steps[j] end
+                    ok, j = pcall(self.HereFirst, self, g, self.stepIndex)
                     if ok and j then self.stepIndex, self.step = j, g.steps[j] end
                     return g
                 end
@@ -1463,6 +1473,8 @@ end
 function WF:Reevaluate(quiet)
     if not quiet then self.adoptNow = true end
     self.deferred = {}
+    -- Only pressing Re-evaluate yourself gives set-aside pick-ups another try.
+    if not quiet and self.char then self.char.deferred = nil end
     self.view = nil
     self.guide = self:PickGuide()
     -- Drop any earlier loose-ends chapter, then rebuild it.
@@ -1689,6 +1701,27 @@ function WF:NearbyFirst(g, i0)
         end
     end
     if best and d0 - bestD > 120 then return best end
+    return nil
+end
+
+-- Never leave a zone with a finished quest still to hand in there. If the
+-- step in line is in some other zone while this chapter has a hand-in that
+-- is ready in the zone you are standing in, that hand-in comes first,
+-- however far across the zone it is. (Blake: landed in Ratchet to hand in
+-- to Islen Waterseer and was told to fly straight back to Felwood.)
+function WF:HereFirst(g, i0)
+    if not g.gen or g.dungeon then return nil end
+    local zone = GetRealZoneText and GetRealZoneText() or ""
+    local st0 = g.steps[i0]
+    if zone == "" or not st0.zone or st0.zone == zone then return nil end
+    if UnitOnTaxi and UnitOnTaxi("player") then return nil end
+    for j = 1, #g.steps do
+        local st = g.steps[j]
+        if j ~= i0 and st.t == "turnin" and st.zone == zone and not st.after then
+            local id = self:QID(st)
+            if id and inLog(id) and ready(id) and not self:IsDone(g, j) then return j end
+        end
+    end
     return nil
 end
 
