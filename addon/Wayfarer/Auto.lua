@@ -21,6 +21,7 @@ f:RegisterEvent("QUEST_COMPLETE")
 -- still in your log (or still not accepted) afterwards, it is left alone
 -- and the NPC's normal window opens.
 local triedTurnIn, triedAccept = {}, {}
+local toldElite = {}
 
 local function note(msg)
     if WF.trace then WF.trace(msg) end
@@ -59,6 +60,8 @@ local function gossip()
             if id and not q.isTrivial and not q.repeatable then
                 if WF:Elsewhere(id, "accept") then
                     note("  skip available " .. id .. " (guide says it is picked up elsewhere)")
+                elseif WF:LeaveElite(id) then
+                    note("  skip available " .. id .. " (elite quest, no group)")
                 elseif triedAccept[id] and not inLog(id) then
                     note("  skip available " .. id .. " (already tried, not accepted)")
                 else
@@ -132,6 +135,15 @@ f:SetScript("OnEvent", WF.safe(function(_, event, ...)
         if have then
             -- Already in the log (a true auto-accept quest): just dismiss it.
             if AcknowledgeAutoAcceptQuest then AcknowledgeAutoAcceptQuest() end
+        elseif WF:LeaveElite(id) then
+            -- A group quest and you have not said you have a group: the
+            -- window stays open and the choice is yours.
+            trace("  left to you: elite quest " .. tostring(id))
+            if not toldElite[id] then
+                toldElite[id] = true
+                local title = try(C_QuestLog.GetTitleForQuestID, id) or (GetTitleText and GetTitleText()) or "This"
+                WF:Print(tostring(title) .. " is an elite (group) quest, so it was not taken for you. Accept it yourself if you want it.")
+            end
         else
             AcceptQuest()
             C_Timer.After(0.7, function()

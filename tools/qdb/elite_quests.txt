@@ -1,0 +1,314 @@
+# Quests the game types Elite (group quests), Dungeon or Escort, by level.
+# Source: hardcorehelper.com/forever/guides/wow-forever-elite-quests (read 2026-12-05),
+# cross-checked for Mount Hyjal against Wowhead's quest list and the Warcraft Wiki.
+# The page was read through a summariser, so treat a missing row as "unknown",
+# not as "not elite". One Silithus level-60 row was cut off and is missing.
+# One row per quest: a name listed twice at a level means two quests of that name are Elite.
+# LEVEL | ZONE | SIDE | TYPE | QUEST NAME
+1 | Elwynn Forest | Alliance | Elite | The Big Picture
+6 | Elwynn Forest | Alliance | Elite | Book Return
+7 | Elwynn Forest | Alliance | Elite | Rare Books
+9 | Teldrassil | Alliance | Elite | Oakenscowl
+9 | Zephras Isle | both | Elite | WANTED: Vulgara the Insatiable
+11 | Elwynn Forest | Alliance | Elite | WANTED: "Hogger"
+12 | Dun Morogh | Alliance | Elite | Protecting the Herd
+12 | Durotar | Horde | Elite | Threat from Below
+12 | Mulgore | Horde | Elite | Ceasing Operations
+12 | Teldrassil | Alliance | Elite | Twisted Hatred
+13 | Tirisfal Glades | Horde | Elite | Rear Guard Patrol
+15 | Silverpine Forest | Horde | Elite | A Recipe For Death
+15 | Silverpine Forest | Horde | Elite | Arugal's Folly
+15 | Silverpine Forest | Horde | Elite | Pyrewood Ambush
+18 | Loch Modan | Alliance | Elite | A Dark Threat Looms
+18 | Silverpine Forest | both | Elite | What Lies Beyond
+18 | Westfall | Alliance | Dungeon | Destruction in Deadmines
+18 | Westfall | Alliance | Elite | The Defias Brotherhood
+19 | Loch Modan | Alliance | Elite | Mercenaries
+20 | Darkshore | Alliance | Elite | Gyromast's Revenge
+20 | Darkshore | Alliance | Elite | The Absent Minded Prospector
+20 | Loch Modan | Alliance | Elite | Vyrin's Revenge
+20 | Loch Modan | Alliance | Elite | Vyrin's Revenge
+20 | Silverpine Forest | both | Elite | What Lurks Beyond
+20 | Stonetalon Mountains | Horde | Elite | Earthen Arise
+20 | The Barrens | Horde | Elite | Counterattack!
+20 | The Barrens | Horde | Elite | WANTED: Bruuz
+21 | Stonetalon Mountains | Horde | Elite | Arachnophobia
+21 | The Barrens | Horde | Elite | Chol'aruk the Ravener
+21 | The Barrens | Alliance | Elite | Chol'aruk the Ravener
+22 | Loch Modan | Alliance | Elite | WANTED: Chok'sul
+22 | Redridge Mountains | Alliance | Elite | Looking Further
+23 | Ashenvale | Horde | Elite | Vorsha the Lasher
+23 | Redridge Mountains | Alliance | Elite | Shadow Magic
+23 | Silverpine Forest | Horde | Elite | The Offering of Blood
+23 | The Barrens | Horde | Elite | Wrongly Blamed, Justly Corrected
+24 | Silverpine Forest | Horde | Elite | Assault on Fenris Isle
+25 | Redridge Mountains | Alliance | Elite | Tharil'zun
+25 | Redridge Mountains | Alliance | Elite | WANTED: Incinerator Gar'im
+26 | Ashenvale | Horde | Elite | King of the Foulweald
+26 | Redridge Mountains | Alliance | Elite | WANTED: Gath'Ilzogg
+26 | Stonetalon Mountains | Horde | Elite | Bloodfury Bloodline
+27 | Ashenvale | both | Elite | Amongst the Ruins
+27 | Redridge Mountains | Alliance | Elite | Morganth
+28 | Thousand Needles | Horde | Elite | Arikara
+29 | Stonetalon Mountains | Horde | Elite | The Den
+29 | The Barrens | Horde | Elite | Horde Presence
+30 | Ashenvale | Horde | Dungeon | Baron Aquanis
+30 | Ashenvale | Horde | Elite | Baron Aquanis
+30 | Duskwood | Alliance | Elite | Bride of the Embalmer
+30 | Hillsbrad Foothills | Horde | Elite | Battle of Hillsbrad
+30 | Hillsbrad Foothills | Horde | Elite | Elixir of Agony
+30 | Hillsbrad Foothills | Horde | Elite | Humbert's Sword
+30 | Thousand Needles | Horde | Elite | Hypercapacitor Gizmo
+30 | Thousand Needles | Horde | Elite | Test of Endurance
+30 | Thousand Needles | Horde | Elite | Test of Strength
+30 | Wetlands | both | Elite | Carnage
+30 | Wetlands | Alliance | Elite | Death to the Dragonmaw
+30 | Wetlands | Alliance | Elite | Forced Disarmament
+30 | Wetlands | Alliance | Elite | The Dark Iron War
+31 | Mulgore | Horde | Elite | The Broodmother
+31 | Wetlands | Alliance | Elite | The Thandol Span
+31 | Wetlands | Alliance | Elite | Understanding Our Present
+32 | Duskwood | Alliance | Elite | Morbent Fel
+32 | Wetlands | Alliance | Elite | Bring Back a Bang
+32 | Wetlands | Alliance | Elite | Defeat Nek'rosh
+32 | Wetlands | Alliance | Elite | Gleaning Our Future
+32 | Wetlands | Alliance | Elite | Spark of Freedom
+33 | Wetlands | Alliance | Elite | Accessories of the Lost
+33 | Wetlands | both | Elite | Hearts of the Lost
+33 | Wetlands | Alliance | Elite | Sentiments of the Lost
+34 | Thousand Needles | Alliance | Elite | Lonebrow's Journal
+34 | Wetlands | Alliance | Elite | A Grim Task
+34 | Wetlands | Alliance | Elite | Stopping the Cycle
+35 | Duskwood | Alliance | Elite | Mor'Ladim
+35 | Thousand Needles | both | Elite | Encrusted Tail Fins
+37 | Arathi Highlands | Horde | Elite | Sigil of Strom
+37 | Arathi Highlands | Alliance | Elite | Stromgarde Badges
+37 | Badlands | both | Elite | Pearl Diving
+37 | Dustwallow Marsh | Alliance | Escort | Stinky's Escape
+37 | Dustwallow Marsh | Horde | Escort | Stinky's Escape
+37 | Stranglethorn Vale | Horde | Elite | The Vile Reef
+38 | Stranglethorn Vale | both | Elite | Excelsior
+39 | Arathi Highlands | Alliance | Elite | An Apprentice's Enchantment
+39 | Arathi Highlands | Alliance | Elite | Attack on the Tower
+39 | Arathi Highlands | both | Elite | Ground to Keep
+39 | Arathi Highlands | Alliance | Elite | Malin's Request
+39 | Arathi Highlands | Alliance | Elite | Trelane's Defenses
+39 | Arathi Highlands | Alliance | Elite | WANTED: Marez Cowl
+39 | Hillsbrad Foothills | Horde | Elite | The Crown of Will
+40 | Alterac Mountains | Alliance | Elite | Crushridge Warmongers
+40 | Arathi Highlands | Horde | Elite | Call to Arms
+40 | Arathi Highlands | Horde | Elite | Foul Magics
+40 | Arathi Highlands | Horde | Elite | The Broken Sigil
+40 | Arathi Highlands | Horde | Elite | The Real Threat
+40 | Arathi Highlands | Alliance | Elite | WANTED: Otto and Falconcrest
+40 | Desolace | Horde | Elite | The Corrupter
+40 | Riverglades | Horde | Elite | Snargl's Snout
+40 | Riverglades | Alliance | Elite | Snargl's Snout
+40 | Stranglethorn Vale | Alliance | Elite | Colonel Kurzen
+40 | Stranglethorn Vale | both | Elite | Panther Mastery
+40 | Stranglethorn Vale | Alliance | Elite | The Curse of the Tides
+41 | Arathi Highlands | Horde | Elite | Sigil of Arathor
+41 | Hillsbrad Foothills | Horde | Elite | The Crown of Will
+41 | Riverglades | Horde | Elite | Bloodmaster's Ring
+41 | Riverglades | Alliance | Elite | Cut Off the Heads
+41 | Riverglades | Alliance | Elite | King of the Wild Plains
+41 | Riverglades | Horde | Elite | King of the Wild Plains
+41 | Riverglades | Horde | Elite | Twilight No More!
+42 | Arathi Highlands | both | Elite | Breaking the Keystone
+42 | Arathi Highlands | Horde | Elite | Sigil of Trollbane
+42 | Arathi Highlands | Horde | Elite | Trol'kalar
+42 | Arathi Highlands | Horde | Elite | Trol'kalar
+42 | Badlands | both | Elite | Mirage Mirror
+42 | Desolace | both | Elite | Khan Hratha
+42 | Desolace | both | Elite | Khan Hratha
+42 | Desolace | both | Elite | Khan Hratha
+42 | Duskwood | Horde | Elite | Nothing But The Truth
+42 | Riverglades | Horde | Elite | Bloodmaster's Ring
+42 | Riverglades | Horde | Elite | Bloodmaster's Ring
+42 | Riverglades | Alliance | Elite | Upstream Contamination
+42 | Riverglades | Alliance | Elite | WANTED: Blademaster Kaijo
+42 | Riverglades | Alliance | Elite | WANTED: Ghostmaw
+42 | Riverglades | Horde | Elite | WANTED: Ghostmaw
+42 | Riverglades | both | Elite | WANTED: Old Rot-Chum
+43 | Dustwallow Marsh | Horde | Elite | Overlord Mok'Morokk's Concern
+43 | Feralas | Horde | Elite | Lost for Words
+43 | Feralas | Alliance | Elite | WANTED: Ohk'zi
+43 | Hillsbrad Foothills | Horde | Elite | The Crown of Will
+43 | Riverglades | Horde | Elite | Bloodmaster's Ring
+43 | Riverglades | Alliance | Elite | Hail the Dragonslayer
+43 | Riverglades | Horde | Elite | Hail the Dragonslayer
+43 | Riverglades | Horde | Elite | WANTED: Scoutmaster Vargas
+43 | Shendralas | both | Elite | Mana Mania
+43 | Stranglethorn Vale | both | Elite | Big Game Hunter
+43 | Stranglethorn Vale | both | Elite | Raptor Mastery
+43 | Swamp of Sorrows | Horde | Elite | Pool of Tears
+44 | Badlands | Alliance | Elite | An Ambassador of Evil
+44 | Badlands | Horde | Elite | Badlands Reagent Run II
+44 | Badlands | Alliance | Elite | The Star, the Hand and the Heart
+44 | Loch Modan | Alliance | Elite | Badlands Reagent Run II
+44 | Riverglades | Horde | Elite | Bloodmaster's Ring
+44 | Stranglethorn Vale | both | Elite | Cracking Maury's Foot
+44 | Stranglethorn Vale | Alliance | Elite | Noise Complaints
+44 | Stranglethorn Vale | Horde | Elite | The Offense of Grom'gol
+45 | Badlands | Alliance | Elite | Fiery Blaze Enchantments
+45 | Dustwallow Marsh | Horde | Elite | Challenge Overlord Mok'Morokk
+45 | Dustwallow Marsh | Horde | Elite | The Brood of Onyxia
+45 | Riverglades | Horde | Elite | Bloodmaster's Ring
+45 | Riverglades | Alliance | Elite | Drop the Hammer
+45 | The Hinterlands | Horde | Elite | Consult Master Gadrin
+46 | Riverglades | Horde | Elite | Bring Me His Head
+46 | Riverglades | Alliance | Elite | Bring Me His Head
+46 | Riverglades | Horde | Elite | Death to the Executioner
+46 | Stranglethorn Vale | Alliance | Elite | Mai'Zoth
+46 | Stranglethorn Vale | Horde | Elite | The Mind's Eye
+46 | Thousand Needles | Alliance | Dungeon | The Brassbolts Brothers
+47 | Stranglethorn Vale | Alliance | Elite | The Captain's Chest
+47 | Stranglethorn Vale | both | Elite | The Captain's Chest
+47 | The Hinterlands | Alliance | Elite | Return to the Hinterlands
+48 | Feralas | Alliance | Elite | The Super Snapper FX
+48 | Loch Modan | Alliance | Elite | Proof of Deed
+48 | Searing Gorge | Alliance | Elite | The Horn of the Beast
+48 | The Hinterlands | Horde | Elite | Gammerita, Mon!
+50 | Arathi Highlands | both | Elite | Summoning the Princess
+50 | Badlands | Horde | Elite | Broken Alliances
+50 | Badlands | Alliance | Elite | Tremors of the Earth
+50 | Feralas | Horde | Elite | Dark Heart
+50 | Feralas | Horde | Elite | Mountain Giant Muisek
+50 | Searing Gorge | both | Elite | The Flame's Casing
+50 | Searing Gorge | both | Elite | WANTED: Overseer Maltorius
+50 | Stranglethorn Vale | both | Elite | Facing Negolash
+50 | Stranglethorn Vale | both | Elite | The Monogrammed Sash
+50 | Tanaris | both | Elite | The Stone Watcher
+50 | The Hinterlands | Horde | Elite | Dark Vessels
+50 | The Hinterlands | Horde | Elite | Separation Anxiety
+50 | The Hinterlands | both | Elite | The Ancient Egg
+51 | Stranglethorn Vale | both | Elite | Message in a Bottle
+51 | The Hinterlands | Horde | Elite | Job Opening: Guard Captain of Revantusk Village
+51 | The Hinterlands | Horde | Elite | Kidnapped Elder Torntusk!
+51 | The Hinterlands | Horde | Elite | Recover the Key!
+51 | The Hinterlands | Horde | Elite | Return to Primal Torntusk
+51 | The Hinterlands | Alliance | Elite | Saving Sharpbeak
+51 | The Hinterlands | Horde | Elite | Wanted: Vile Priestess Hexx and Her Minions
+52 | Searing Gorge | Alliance | Elite | Release Them
+52 | Searing Gorge | Alliance | Elite | Rise, Obsidion!
+52 | Searing Gorge | both | Elite | Set Them Ablaze!
+52 | Ungoro Crater | Alliance | Dungeon | Haze of Evil
+53 | Dustwallow Marsh | Horde | Elite | The Elite of the Elite
+53 | Ungoro Crater | Horde | Dungeon | Bloodpetal Zapper
+54 | Azshara | Horde | Elite | Ley of the Land
+54 | Burning Steppes | both | Elite | A Taste of Flame
+54 | Burning Steppes | Alliance | Elite | Dragonkin Menace
+54 | Felwood | both | Elite | Verifying the Corruption
+55 | Blasted Lands | Horde | Elite | Vek'zol
+55 | The Hinterlands | Horde | Elite | Summoning Shadra
+56 | Azshara | Horde | Elite | Deadliest Catch
+56 | Eastern Plaguelands | both | Elite | A Strange Historian
+56 | Eastern Plaguelands | both | Elite | Heroes of Darrowshire
+56 | Mount Hyjal | both | Elite | The Dying Ancients
+56 | Ungoro Crater | both | Elite | It's Dangerous to Go Alone
+56 | Western Plaguelands | Horde | Elite | All Along the Watchtowers
+56 | Winterspring | Horde | Elite | Ursius of the Shardtooth
+57 | Eastern Plaguelands | Alliance | Elite | Fragments of the Past
+57 | Mount Hyjal | both | Elite | Celastrus the Bitter
+58 | Azshara | both | Elite | Azsharite
+58 | Azshara | both | Elite | The Name of the Beast
+58 | Blasted Lands | both | Elite | Kirith
+58 | Eastern Plaguelands | both | Elite | The Lost Tablets of Mosh'aru
+58 | Eastern Plaguelands | both | Elite | When Smokey Sings, I Get Violent
+58 | Mount Hyjal | both | Elite | Amalgamated Marrow
+58 | Western Plaguelands | both | Elite | Unfinished Business
+58 | Winterspring | Horde | Elite | Brumeran of the Chillwind
+59 | Mount Hyjal | Horde | Elite | Flags of Our Forebears
+59 | Mount Hyjal | both | Elite | Paying Back the Pact
+59 | Silithus | both | Elite | WANTED: Deathclasp, Terror of the Sands
+59 | Winterspring | both | Elite | High Chief Winterfall
+60 | Blasted Lands | both | Elite | Uniting the Shattered Amulet
+60 | Blasted Lands | both | Elite | You Are Rakh'likh, Demon
+60 | Burning Steppes | both | Dungeon | Leonid Barthalomew
+60 | Dustwallow Marsh | Horde | Elite | Emberstrife
+60 | Dustwallow Marsh | both | Elite | I See Alcaz Island In Your Future...
+60 | Eastern Plaguelands | Horde | Elite | Duskwing, Oh How I Hate Thee...
+60 | Eastern Plaguelands | both | Elite | Lord Maxwell Tyrosus
+60 | Eastern Plaguelands | both | Elite | Menethil's Gift
+60 | Eastern Plaguelands | Horde | Elite | Nathanos' Ruse
+60 | Eastern Plaguelands | Horde | Elite | Return to Nathanos
+60 | Eastern Plaguelands | both | Elite | The Argent Hold
+60 | Eastern Plaguelands | Horde | Elite | The Corpulent One
+60 | Eastern Plaguelands | Horde | Elite | The Crimson Courier
+60 | Eastern Plaguelands | Alliance | Elite | The Eastern Plagues
+60 | Eastern Plaguelands | both | Dungeon | The Restless Souls
+60 | Eastern Plaguelands | Horde | Elite | The Scarlet Oracle, Demetria
+60 | Felwood | both | Elite | The Root of All Evil
+60 | Moonglade | both | Dungeon | Shards of the Felvine
+60 | Mount Hyjal | both | Elite | Bait the Beast
+60 | Mount Hyjal | both | Elite | Blackthorne Blackout
+60 | Mount Hyjal | both | Elite | Drum Up Trouble
+60 | Mount Hyjal | both | Elite | Halt the Hail
+60 | Mount Hyjal | Horde | Elite | Head Scratcher
+60 | Mount Hyjal | both | Elite | Ve'han's Fall
+60 | Mount Hyjal | both | Elite | Yashiro's Windwalk
+60 | Searing Gorge | both | Dungeon | Gaining Acceptance
+60 | Silithus | both | Elite | Abyssal Contacts
+60 | Silithus | both | Elite | Abyssal Crests
+60 | Silithus | both | Elite | Abyssal Signets
+60 | Silithus | both | Elite | Aurel Goldleaf
+60 | Silithus | both | Elite | Azure Templar
+60 | Silithus | both | Elite | Bor Wildmane
+60 | Silithus | both | Elite | Brann Bronzebeard's Lost Letter
+60 | Silithus | both | Elite | Breaking the Code
+60 | Silithus | both | Elite | Crimson Templar
+60 | Silithus | both | Elite | Dearest Natalia
+60 | Silithus | both | Elite | Dukes of the Council
+60 | Silithus | both | Elite | Earthen Templar
+60 | Silithus | Alliance | Elite | Field Duty
+60 | Silithus | Horde | Elite | Field Duty
+60 | Silithus | both | Elite | Glyph Chasing
+60 | Silithus | both | Elite | Hive'Ashi Scout Report
+60 | Silithus | both | Elite | Hive'Regal Scout Report
+60 | Silithus | both | Elite | Hive'Zora Scout Report
+60 | Silithus | both | Elite | Hoary Templar
+60 | Silithus | both | Elite | Into The Maw of Madness
+60 | Silithus | both | Elite | Lords of the Council
+60 | Silithus | both | Elite | Signet of the Dukes
+60 | Silithus | both | Elite | Target: Hive'Ashi Defenders
+60 | Silithus | both | Elite | Target: Hive'Ashi Sandstalkers
+60 | Silithus | both | Elite | Target: Hive'Ashi Stingers
+60 | Silithus | both | Elite | Target: Hive'Ashi Workers
+60 | Silithus | both | Elite | Target: Hive'Regal Ambushers
+60 | Silithus | both | Elite | Target: Hive'Regal Burrowers
+60 | Silithus | both | Elite | Target: Hive'Regal Slavemakers
+60 | Silithus | both | Elite | Target: Hive'Regal Spitfires
+60 | Silithus | both | Elite | Target: Hive'Zora Hive Sisters
+60 | Silithus | both | Elite | Target: Hive'Zora Reavers
+60 | Silithus | both | Elite | Target: Hive'Zora Tunnelers
+60 | Silithus | both | Elite | Target: Hive'Zora Waywatchers
+60 | Silithus | both | Elite | The Calling
+60 | Silithus | both | Elite | The Four Dukes
+60 | Silithus | both | Elite | The Ultimate Deception
+60 | Silithus | both | Elite | Twilight Battle Orders
+60 | Silithus | both | Elite | Twilight Marauders
+60 | Silithus | both | Elite | Unraveling the Mystery
+60 | Tanaris | both | Elite | A Shifty Merchant
+60 | Western Plaguelands | Alliance | Elite | Alas, Andorhal
+60 | Western Plaguelands | Horde | Elite | Alas, Andorhal
+60 | Western Plaguelands | Alliance | Elite | Araj's Scarab
+60 | Western Plaguelands | Horde | Elite | Araj's Scarab
+60 | Western Plaguelands | both | Elite | Breastplate of the Chromatic Flight
+60 | Western Plaguelands | both | Elite | Catalogue of the Wayward
+60 | Western Plaguelands | Alliance | Elite | Flint Shadowmore
+60 | Western Plaguelands | both | Elite | In Dreams
+60 | Western Plaguelands | both | Elite | Legplates of the Chromatic Defier
+60 | Western Plaguelands | both | Elite | Scarlet Subterfuge
+60 | Western Plaguelands | both | Elite | Soulbound Keepsake
+60 | Western Plaguelands | both | Elite | The Dying, Ras Frostwhisper
+60 | Western Plaguelands | both | Elite | The Human, Ras Frostwhisper
+60 | Western Plaguelands | Alliance | Elite | The Last Barov
+60 | Western Plaguelands | Horde | Elite | The Last Barov
+60 | Western Plaguelands | both | Elite | Wrath of the Blue Flight
+60 | Winterspring | both | Elite | Breastplate of Bloodthirst
+60 | Winterspring | both | Elite | Cap of the Scarlet Savant
+60 | Winterspring | both | Elite | Fiery Plate Gauntlets
+60 | Winterspring | both | Elite | Leggings of Arcana
+60 | Winterspring | both | Elite | Luck Be With You
+60 | Winterspring | Alliance | Elite | Rampaging Giants
+60 | Winterspring | Horde | Elite | Shy-Rotam

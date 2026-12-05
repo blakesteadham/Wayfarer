@@ -126,9 +126,14 @@ function WF:BuildOptions()
     check("Show plain instructions under each step", "hints",
         "What the quest asks, in the game's own words, and whether the item it gave you is in your bags.",
         function() if WF.UpdateText then WF:UpdateText() end end)
-    check("Offer elite quests (marked, bring a friend)", "elites",
-        "Hand-planned chapters show elite quests where they are, marked as elite. Off: they are never picked up.",
-        function() WF:Reevaluate(true) end)
+    check("I have a group: include elite quests", "groupQuests",
+        "Elite quests are group quests. Off: the route does not pick them up, and one you carry is left alone until it is "
+            .. "ready to hand in. On: they join the route in guide order, marked on every step; press Skip to pass on one.",
+        function()
+            WF:Reevaluate(true)
+            WF:Print(WF.db.groupQuests and "Elite quests are part of the route now, in guide order. Press Skip on any you want to pass on."
+                or "Elite quests are left out of the route.")
+        end)
     check("Leave out quests that are grey to me", "skipGrey", "Quests too far below your level are not offered by the route.",
         function() WF:Reevaluate(true) end)
     check("Follow my tracked quest instead of the route", "free", "Free mode: the arrow points at the quest you are tracking.")

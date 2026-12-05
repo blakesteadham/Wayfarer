@@ -201,6 +201,20 @@ def flat(plan):
 
 
 # --- filling in from the data ----------------------------------------------
+_ELITE = None
+
+
+def elite_ids():
+    """Quest ids the game types Elite, from the public list (see elite.py)."""
+    global _ELITE
+    if _ELITE is None:
+        spec = importlib.util.spec_from_file_location('elite', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'elite.py'))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _ELITE = {i for i, v in mod.resolve()[0].items() if v[0] == 'Elite'}
+    return _ELITE
+
+
 def place(who, zone):
     """First starter/ender standing in the zone, else anywhere."""
     for kind, i, name, sp in who:
@@ -271,6 +285,12 @@ def resolve(plan, side, home):
             out.append(dict(base, zone=z, x=x, y=y, text=text, npc=s['npc']))
         else:
             raise SystemExit('unknown step type %r' % t)
+    # A quest the game types Elite is marked whether or not the plan says so
+    # (tools/qdb/elite_quests.txt): Luck Be With You went out unmarked.
+    for st in out:
+        if st['t'] == 'accept' and st['q'] in elite_ids() and not st.get('elite'):
+            st['elite'] = True
+            print('   marked elite from the public list: %d %s' % (st['q'], quest(st['q']).get('name')))
     for st in out:
         if st['zone'] != home and st['t'] != 'goto' and not st['text'].startswith('In '):
             st['text'] = 'In %s: %s%s' % (ZNAME.get(st['zone'], st['zone']), st['text'][0].lower(), st['text'][1:])
@@ -281,6 +301,7 @@ def resolve(plan, side, home):
 def check(steps, side, meta):
     """Refuse a plan a player could not follow. Returns the totals."""
     log, done, bad = {}, set(meta.get('assume_done', [])), []
+    group = set()     # elite quests, and quests that only open after one
     xp = collections.Counter()
     travel, pos = 0.0, None
     seen_do = collections.defaultdict(int)
@@ -301,6 +322,9 @@ def check(steps, side, meta):
             if miss: bad.append('%s (%s): needs %s handed in first' % (where, rec.get('name'), miss))
             for e in ints(rec.get('exclusiveTo')):
                 if abs(e) in done or abs(e) in log: bad.append('%s: shut out by %d' % (where, abs(e)))
+            had = [p for p in pre_any if p in done]
+            if st.get('elite') or (had and all(p in group for p in had)) or any(p in group for p in pre_all):
+                group.add(q)
             log[q] = st
         elif t == 'do':
             if q not in log and not st.get('carried'): bad.append('%s: not holding the quest' % where)
@@ -314,8 +338,8 @@ def check(steps, side, meta):
                 need = [tg for tg in targets(q) if meta['zone'] in tg[2]]
                 if need and not seen_do[q] and not acc['src'].get('nodo') and not st['src'].get('nodo'):
                     bad.append('%s (%s): handed in with no step for "%s"' % (where, quest(q).get('name'), need[0][0]))
-                xp['elite' if acc.get('elite') or st.get('elite') else 'plain'] += XP.get(q, 0)
-                xp['quests'] += 1
+                xp['elite' if q in group else 'plain'] += XP.get(q, 0)
+                xp['quests' if q not in group else 'groupquests'] += 1
             done.add(q)
     left = [q for q, st in log.items() if not st.get('carry')]
     if left: bad.append('picked up and never handed in: %s' % ', '.join('%d %s' % (q, quest(q).get('name')) for q in left))
@@ -412,8 +436,9 @@ def main():
             if side not in meta['key']: continue
             steps = resolve(meta['plan'], side, meta['zone'])
             bad, xp, travel, carried = check(steps, side, meta)
-            print('%s / %s: %d steps, %d quests, %d XP from quests (+%d from elite ones), %.0f map units of riding, carried out: %s' % (
-                meta['title'], side, len(steps), xp['quests'], xp['plain'], xp['elite'], travel, carried or 'nothing'))
+            print('%s / %s: %d steps, %d solo quests worth %d XP; %d more quests worth %d XP need a group (elite, or only open after '
+                  'an elite one); %.0f map units of riding, carried out: %s' % (
+                meta['title'], side, len(steps), xp['quests'], xp['plain'], xp['groupquests'], xp['elite'], travel, carried or 'nothing'))
             for b in bad: print('   PROBLEM', b)
             if bad: fail = True; continue
             if '--list' in sys.argv:

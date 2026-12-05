@@ -19,6 +19,10 @@
 #  * Are We There, Yeti? part 2 (two Pristine Yeti Horns) stays, with a
 #    warning: it is a known slow drop (classicdb.ch comments on quest 977;
 #    Blake hit it on 2026-12-05). One Skip drops the step and its hand-in.
+#  * Luck Be With You (the Frostmaul Shards) is typed Elite by the game
+#    (hardcorehelper.com's list of Forever elite quests): it is marked, so
+#    it is only in the route for a player who has ticked "I have a group".
+#    It went out unmarked on 2026-12-05 and sent a solo warrior there.
 #  * Left out: Are We There, Yeti? part 3 (Tanaris and Un'Goro), The Videre
 #    Elixir (Feralas), High Chief Winterfall (elite, other end of the zone),
 #    Halt the Hail (elite), the mail quests (they start in Hyjal and are in
@@ -42,7 +46,7 @@ PLAN = [
     # --- Everlook ----------------------------------------------------------
     FP(11138), HOME(11118),
     A(6028, carry=True), A(6030, carry=True), A(5601, carry=True),
-    A(3783), A(969), A(92859),
+    A(3783), A(969, elite=True), A(92859),
     # --- east of town: yetis and Winterfall Village ------------------------
     D(3783, at=(65.5, 41.5), text="Collect Thick Yeti Fur from Ice Thistle Yetis"),
     D(8464, i=2, at=(66.5, 37.5)), D(8464, i=0, at=(67.0, 37.0)), D(8464, i=1, at=(66.5, 34.0),
@@ -62,9 +66,9 @@ PLAN = [
     D(4864, i=0, at=(61.4, 60.7), text="Pick up Jaron's Supplies next to the wagon"),
     D(4864, i=1, at=(65.0, 59.0), text="Collect the Blue-feathered Amulet from the owlbeasts around the wagon",
       tip="Hailspite, a level 60 elite giant, walks the hills between Everlook and here. Give him room."),
-    D(969, at=(60.5, 66.0), text="Pick 4 Frostmaul Shards up off the ground",
-      tip="Drink a Potion of Winterspring Shrouding first. The shards lie on the ground: you do not need to fight the "
-          "giants, and should not, they are elite."),
+    D(969, at=(60.5, 66.0), text="Pick the Frostmaul Shards up off the ground in Frostmaul Valley",
+      tip="The valley's giants are elite, which is why the game calls this an elite quest. The shards lie on the ground: "
+          "drink a Potion of Winterspring Shrouding and you need not fight the giants."),
     D(4842, tip="Only the mouth of the gorge. The demons inside are elite."),
     # --- back north and west, handing in -----------------------------------
     T(969), A(975), T(975),

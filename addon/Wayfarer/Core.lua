@@ -13,7 +13,7 @@ local defaults = {
     pathing = false,  -- experimental: route along ground you have walked before
     skipGrey = true,  -- leave out quests that are grey to you
     hints = true,     -- plain instructions under each step
-    elites = true,    -- offer elite quests (marked) in hand-planned chapters
+    groupQuests = false, -- "I have a group": elite quests are part of the route
     looseEnds = true, -- fold in quests from your log that the route does not cover
     record = true,    -- log where quests are accepted / turned in
     arrive = 3,       -- yards from the target before the arrow becomes the "here" marker
@@ -23,7 +23,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.27.2"
+WF.version = "0.28.0"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))
@@ -341,7 +341,13 @@ function WF:StepHints(s)
     if not s or self.db.hints == false then return out, warn end
     -- Written by hand for this step (hand-planned chapters): what the map
     -- cannot tell you, such as an elite to avoid or a potion to drink.
-    if s.elite then out[#out + 1] = "Elite: bring a friend, or press Skip to leave it." end
+    if self.guide and self:EliteQuest(self.guide, s) then
+        if s.t == "accept" then
+            out[#out + 1] = "Elite quest: a group fight. Press Skip to pass on it."
+        elseif s.t == "do" then
+            out[#out + 1] = "Elite: a group fight. Press Skip to leave it for later."
+        end
+    end
     if s.tip then out[#out + 1] = s.tip end
     if not s.q then return out, warn end
     local q = self:QID(s)
@@ -998,6 +1004,116 @@ local function questKey(step)
     return step.q or (step.key and ("k:" .. step.key)) or (step.name and ("n:" .. step.name))
 end
 
+---------------------------------------------------------------------------
+-- Elite quests
+---------------------------------------------------------------------------
+-- An elite quest is a group quest. The route leaves them alone unless you
+-- tick "I have a group" in the settings: they are not picked up, and one
+-- you carry anyway is never the step you are sent to (its hand-in comes
+-- back when it is ready). Blake, solo at 56, was walked to Celastrus the
+-- Bitter (57 elite) because only the pick-up carried the mark.
+-- What counts as elite: a pick-up marked in a hand-planned chapter, the
+-- list kept from public sources (Guides/Tuning.lua), and for a quest in
+-- your log the game's own word for it.
+function WF:AddElite(ids)
+    self.eliteIDs = self.eliteIDs or {}
+    for _, id in ipairs(ids) do self.eliteIDs[id] = true end
+end
+
+local eliteTag = {}
+function WF:GameElite(id)
+    if type(id) ~= "number" or id == 0 then return false end
+    local known = eliteTag[id]
+    if known ~= nil then return known end
+    local ok, elite = pcall(function()
+        local tagID, tagName, flag
+        if C_QuestLog and C_QuestLog.GetQuestTagInfo then
+            local info = C_QuestLog.GetQuestTagInfo(id)
+            if type(info) == "table" then tagID, tagName, flag = info.tagID, info.tagName, info.isElite
+            elseif type(info) == "number" then tagID = info end
+        end
+        if tagID == nil and tagName == nil and GetQuestTagInfo then
+            tagID, tagName = GetQuestTagInfo(id)
+        end
+        -- 1 is the Elite ("Group") tag; dungeon, raid and PvP quests have their own.
+        return tagID == 1 or flag == true or tagName == "Elite" or tagName == "Group"
+            or (type(ELITE) == "string" and tagName == ELITE)
+    end)
+    elite = ok and elite == true
+    -- Only a quest in your log is sure to be known to the client.
+    if elite or inLog(id) then eliteTag[id] = elite end
+    return elite
+end
+
+-- Is this quest elite, as far as can be known before you have it?
+function WF:EliteID(id)
+    if type(id) ~= "number" or id == 0 then return false end
+    if self.eliteIDs and self.eliteIDs[id] then return true end
+    if self.eliteFlagFor ~= self.chapters then
+        self.eliteFlag, self.eliteFlagFor = {}, self.chapters
+        for _, g in ipairs(self.chapters or {}) do
+            for _, st in ipairs(g.steps) do
+                if st.elite and st.q then self.eliteFlag[self:QID(st) or st.q] = true end
+            end
+        end
+    end
+    if self.eliteFlag[id] then return true end
+    return self:GameElite(id)
+end
+
+-- Is this step part of an elite quest? (Never inside a dungeon chapter:
+-- everything there is group work and you chose to run it.)
+function WF:EliteQuest(g, step)
+    if not (g and step) or g.dungeon or step.dungeon then return false end
+    if step.elite then return true end
+    local q = step.q
+    if not q then return false end
+    if not g.eliteQ then
+        g.eliteQ = {}
+        for _, st in ipairs(g.steps) do
+            if st.elite and st.q then g.eliteQ[st.q] = true end
+        end
+    end
+    if g.eliteQ[q] then return true end
+    local id = self:QID(step)
+    if type(id) ~= "number" then return false end
+    if self.eliteIDs and self.eliteIDs[id] then return true end
+    return inLog(id) and self:GameElite(id) or false
+end
+
+-- Should the automation keep its hands off this quest when an NPC offers it?
+function WF:LeaveElite(id)
+    return not (self.db and self.db.groupQuests) and self:EliteID(id) or false
+end
+
+-- Say once per session which quests in your log the route is leaving alone
+-- for being elite, so a quest the guide never mentions is not a mystery.
+function WF:EliteNotice()
+    if self.toldElite or not self.db or self.db.groupQuests then return end
+    local names, seen = {}, {}
+    for _, g in ipairs(self.chapters or {}) do
+        if not g.dungeon then
+            for _, st in ipairs(g.steps) do
+                local id = st.t == "do" and not st.cut and self:QID(st)
+                if type(id) == "number" and not seen[id] and inLog(id) and not ready(id) and self:EliteQuest(g, st) then
+                    seen[id] = true
+                    names[#names + 1] = (self.Q and self.Q[id] and self.Q[id][1]) or try(C_QuestLog.GetTitleForQuestID, id) or tostring(id)
+                end
+            end
+        end
+    end
+    if #names == 0 then return end
+    self.toldElite = true
+    self:Print((#names == 1 and "An elite (group) quest in your log is left out of the route: "
+        or "Elite (group) quests in your log are left out of the route: ") .. table.concat(names, ", ")
+        .. ". Tick \"I have a group\" in /wf to bring them in.")
+end
+
+-- True for a step of an elite quest while the route is leaving those alone.
+function WF:EliteWait(g, step)
+    return not self.db.groupQuests and self:EliteQuest(g, step)
+end
+
 function WF:IsDone(g, i)
     local step = g.steps[i]
     if step.cut then return true end -- taken out of the route (Guides/Tuning.lua)
@@ -1060,9 +1176,8 @@ function WF:IsDone(g, i)
             if self:TaxiKnown(fp) then return true end
         end
     end
-    -- Elite quests are offered where they are, flagged; switched off in the
-    -- settings they are never picked up (what you already carry still shows).
-    if step.elite and step.t == "accept" and self.db.elites == false and not inLog(self:QID(step)) then return true end
+    -- Elite quests are not picked up unless you have said you have a group.
+    if step.t == "accept" and self:EliteWait(g, step) and not inLog(self:QID(step)) then return true end
     if step.fp then return self.manual["fp:" .. step.fp] or self:TaxiKnown(step) end
     if step.inn then return self.manual["inn:" .. step.inn] or false end
     if step.class and step.class ~= self.class then return true end
@@ -1098,6 +1213,9 @@ function WF:IsDone(g, i)
             if not inLog(id) or not self:OthersDone(id, step.objText) then return true end
             return self:ObjectiveDone(id, step)
         end
+        -- An elite quest the route is leaving alone (no group): its hand-in
+        -- waits until the quest is ready.
+        if t == "turnin" and id and inLog(id) and not ready(id) and self:EliteWait(g, step) then return true end
         if not IsInInstance() then
             if t == "do" and step.dungeon then return true end
             if t == "turnin" and id and inLog(id) and not ready(id) then
@@ -1141,7 +1259,8 @@ function WF:IsDone(g, i)
         if turnedIn(id) or ready(id) then return true end
         -- Work worth doing only while you are there anyway (a slow drop):
         -- listed under "While you're here", never the step you are sent to.
-        if step.opt then return true end
+        -- The same for an elite quest while you have no group.
+        if step.opt or self:EliteWait(g, step) then return true end
         -- A step for one objective of the quest (one item to pick up).
         if step.obj or step.objText then return self:ObjectiveDone(id, step) end
         return false
@@ -1673,7 +1792,11 @@ function WF:AlsoHereList()
             if id and not seen[id] and inLog(id) and not ready(id) then
                 seen[id] = true
                 local lines = self:ObjectiveLines(id)
-                if lines then out[#out + 1] = { index = i, name = st.name or "Quest", lines = lines } end
+                if lines then
+                    local name = st.name or "Quest"
+                    if self:EliteQuest(g, st) then name = name .. " |cffff7060(elite, for a group)|r" end
+                    out[#out + 1] = { index = i, name = name, lines = lines }
+                end
             end
         end
     end
@@ -2361,6 +2484,7 @@ ev:SetScript("OnEvent", WF.safe(function(_, event, ...)
         WF.guide = WF:PickGuide()
         WF.adoptNow = true -- look at where you are standing
         C_Timer.After(3, function() WF.safe(WF.Reevaluate)(WF, true) end)
+        C_Timer.After(8, function() WF.safe(WF.EliteNotice)(WF) end)
         if WF.BuildUI then WF:BuildUI() end
         if not WF.guide and not WF.greeted then
             WF.greeted = true

@@ -27,6 +27,10 @@ for plan in tools/qdb/plans/*.py; do
   WF_DATA=build/forever.json WF_XP=data/questiedb/support/Forever/QuestXP python3 -I tools/qdb/handplan.py "$plan" --write addon/Wayfarer | grep -v "^   wrote" || true
 done
 
+# Elite (group) quests: the list the addon goes by, and a report of every
+# chapter that picks one up (tools/qdb/elite_quests.txt, from public sources).
+WF_DATA=build/forever.json python3 -I tools/qdb/elite.py --write addon/Wayfarer | grep -v "handled by the list\|marked in" || true
+
 ( cd tools/sim && [ -d node_modules ] || npm install --silent )
 fail=0
 while IFS= read -r f; do

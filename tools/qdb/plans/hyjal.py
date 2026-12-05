@@ -31,6 +31,14 @@
 #     not elite depends on them being done.
 #   * Slow drops (Burrow Beetles, Wicked Wisdom) are "while you're here"
 #     only: never a step you are sent to.
+#   * Elite quests (marked elite=True) are in the plan in their place but the
+#     addon only routes them for a player who has ticked "I have a group":
+#     every public route says to group for them (wow-pro.com, polestar.guide,
+#     raiddex.com, expcarry.com on Celastrus the Bitter and The Dying
+#     Ancients). Blake, solo at 56, was walked to Celastrus on 2026-12-05.
+#   * Sunderbark does not stand in the field: The Dying Ancients has you
+#     strike the Corrupted Tree by the corrupted pool (63.2, 74.1; quest text
+#     and the top Wowhead comment on quest 92959) and he comes to you.
 #   * Left out, with reasons:
 #       - bring-me crafted goods (Back to the Grind, Now We're Cooking,
 #         Itching for a Fixing, Threading a Solution, Leather for Inclement
@@ -85,15 +93,21 @@ PLAN = [
     A(91754), A(91755),
     D(91754, at=(56.5, 86.0), text="Collect 6 Untainted Soil"),
     D(91755, at=(57.5, 77.0), text="Collect 12 Verdant Leaves from Tainted Shrubbery",
-      tip="Two elites wander this belt of shrubbery: Sunderbark (a corrupted ancient) and Celastrus the Bitter. Keep an eye out."),
+      tip="Two elites are about in this field: Celastrus the Bitter (57) patrols it and Sunderbark (56) has been seen in it. "
+          "Give both room."),
     T(91754), T(91755),
     A(91770),
     D(91770, text="Use the poultice on Fraxinus"),
     T(91770),
     A(92959, elite=True),
-    D(92959, at=(60.5, 75.5), text="Kill Sunderbark, then plant the seed in his remains"),
+    D(92959, at=(63.2, 74.1), text="Strike the Corrupted Tree by the corrupted pool to call Sunderbark, kill him, "
+                                   "then plant the seed in his remains",
+      tip="He comes when the tree is struck, so you choose the moment. Players report he can be stunned and feared."),
     T(92959),
-    A(91923, elite=True), D(91923), T(91923),
+    A(91923, elite=True),
+    D(91923, tip="A level 57 elite that patrols the shrub field east of the outpost: look for it, it has no fixed spot. "
+                 "Players report it calls three or four small adds during the fight."),
+    T(91923),
     A(95766), T(95766),
 
     # ===== 3. the Curious Crow and Felblood Scar ===========================

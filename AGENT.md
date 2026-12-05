@@ -103,10 +103,34 @@ cannot see roads, elites, or which hub a zone means you to reach first):
   generated chapter in `Guides/Gen_<Side>.lua` (new key ending `~27`, with a
   `WF:Rekey` line so a chapter someone had chosen follows the rename).
 - Step extras the engine understands: `tip` (a line of advice under the
-  step), `elite` (marked, can be switched off in settings), `opt` (a "do"
+  step), `elite` (a group quest, see "Elite quests" below), `opt` (a "do"
   that is only listed under "While you're here"), `entry` (a way-in step
   that vanishes once you stand in the zone or know its flight paths).
 - Every decision in a plan is written at the top of the plan file with the
   public source it rests on. Keep it that way: check sources before changing
   an order, and say what was left out and why.
 - `scripts/rebuild.sh` applies the plans after regenerating.
+
+## Elite quests
+
+An elite quest is a group quest and the route leaves it alone unless the
+player ticks "I have a group: include elite quests" (`db.groupQuests`, off by
+default). Off: it is not picked up or auto-accepted, and one already carried
+is never the routed step (its hand-in returns when it is ready). On: it is
+routed in guide order and every step of it carries the mark. Dungeon chapters
+are exempt. See `WF:EliteQuest` in `Core.lua`.
+
+What counts as elite, in the addon: an accept step with `elite = true`, an ID
+in `WF:AddElite` (`Guides/Tuning.lua`), and for a quest in the log the game's
+own tag (`C_QuestLog.GetQuestTagInfo`, untested on this client: the list is
+what can be relied on).
+
+The dataset has no quest type, only mob ranks, and that is not enough: Luck
+Be With You (shards on the ground among elite giants) and Celastrus the
+Bitter both reached a solo player. So the list is kept from public sources in
+`tools/qdb/elite_quests.txt` (one row per quest, by name and level).
+`tools/qdb/elite.py` matches rows to IDs (a chain's parts share a name: it
+takes the part that is a fight and reports the rows it cannot settle),
+`--write ADDON` puts them in `Tuning.lua`, and it lists every chapter that
+picks an elite quest up. `handplan.py` marks listed quests by itself. When a
+new zone is planned, add its elite quests to the list first.

@@ -25,6 +25,7 @@ grep -q "\"$VER\"" "$ADDON/Core.lua" || { echo "Core.lua does not say $VER: not 
 # 3. copy, commit, push
 rm -rf addon/Wayfarer && cp -r "$ADDON" addon/Wayfarer
 cp /home/claude/tools/qdb/*.py tools/qdb/ 2>/dev/null || true
+cp /home/claude/tools/qdb/*.txt tools/qdb/ 2>/dev/null || true
 mkdir -p tools/qdb/plans && cp /home/claude/tools/qdb/plans/*.py tools/qdb/plans/ 2>/dev/null || true
 cp /home/claude/tools/*.js tools/sim/ 2>/dev/null || true
 git add -A

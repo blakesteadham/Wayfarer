@@ -11,7 +11,7 @@ const set = (k, v) => { lua.lua_pushstring(L, to_luastring(v)); lua.lua_setgloba
 files.forEach((f, i) => set('SRC' + i, fs.readFileSync(W + f, 'utf8')));
 set('FILES', files.join(','));
 set('P_RACE', race); set('P_CLASS', cls); set('P_FACTION', faction); set('P_LEVEL', startLevel || '1'); set('RUN', process.env.RUN || ''); set('LEFT', process.env.LEFT || ''); set('PIN', process.env.PIN || ''); set('NAME', process.env.NAME || ''); set('VERBOSE', verbose || '');
-set('SUB', process.env.HERE || ''); set('ZONES', process.env.ZONES || ''); set('ACCEPT', process.env.ACCEPT || ''); set('LOGCAP', process.env.LOGCAP || '25'); set('OBJS', process.env.OBJS || ''); set('NOADOPT', process.env.NOADOPT || ''); set('UNPIN', process.env.UNPIN || ''); set('READYQ', process.env.READYQ || ''); set('MANUAL', process.env.MANUAL || ''); set('DONEQ', process.env.DONEQ || ''); set('LOGQ', process.env.LOGQ || '');
+set('SUB', process.env.HERE || ''); set('ZONES', process.env.ZONES || ''); set('ACCEPT', process.env.ACCEPT || ''); set('LOGCAP', process.env.LOGCAP || '25'); set('OBJS', process.env.OBJS || ''); set('GROUP', process.env.GROUP || ''); set('HINTS', process.env.HINTS || ''); set('TAGELITE', process.env.TAGELITE || ''); set('NOADOPT', process.env.NOADOPT || ''); set('UNPIN', process.env.UNPIN || ''); set('READYQ', process.env.READYQ || ''); set('MANUAL', process.env.MANUAL || ''); set('DONEQ', process.env.DONEQ || ''); set('LOGQ', process.env.LOGQ || '');
 const src = `
 unpack = unpack or table.unpack
 loadstring = loadstring or load
@@ -41,7 +41,7 @@ C_QuestLog = {
   IsQuestFlaggedCompleted = function(id) return completed[id] or false end,
   IsComplete = function(id) return log[id] == "done" end,
   ReadyForTurnIn = function(id) return log[id] == "done" end,
-  GetQuestObjectives = function(id) if OBJS ~= "" and log[id] then return { { text = "objective", finished = log[id] == "ready" } } end return nil end,
+  GetQuestObjectives = function(id) if OBJS ~= "" and log[id] then return { { text = "objective", finished = log[id] == "done" } } end return nil end,
   GetNumQuestLogEntries = function() local c = 0 for _ in pairs(log) do c = c + 1 end return c, c end,
   GetMaxNumQuestsCanAccept = function() return tonumber(LOGCAP) or 25 end,
   GetInfo = function() return nil end,
@@ -59,6 +59,12 @@ end
 WF.safe = function(fn) return fn end
 WayfarerDB = { chars = {}, idFix = {}, log = {}, skipGrey = true, looseEnds = false }
 WF.db = WayfarerDB
+if GROUP ~= "" then WayfarerDB.groupQuests = true end
+if TAGELITE ~= "" then
+  local tags = {}
+  for q in TAGELITE:gmatch("%d+") do tags[tonumber(q)] = true end
+  C_QuestLog.GetQuestTagInfo = function(id) return { tagID = tags[id] and 1 or 0, tagName = tags[id] and "Elite" or nil } end
+end
 WF.manual = {}
 WF.char = { manual = WF.manual, pin = PIN ~= '' and PIN or nil }
 function WF:BuildLooseEnds() return {} end
@@ -129,10 +135,25 @@ do
     local st, g = WF.step, WF.guide
     if not st then break end
     out(string.format("  %d. [%s] %s (%s%s)\\n", shown + 1, (g.title or g.key):sub(1, 34), tostring(st.text):sub(1, 70), tostring(st.t), st.q and (" q" .. st.q) or ""))
+    if HINTS ~= "" then
+      local ok, hints = pcall(WF.StepHints, WF, st)
+      if not ok then out("       hint ERROR: " .. tostring(hints) .. "\\n") else for _, h in ipairs(hints) do out("       hint: " .. tostring(h):sub(1, 150) .. "\\n") end end
+      local ok2, also = pcall(WF.AlsoHereList, WF)
+      if ok2 and also then for _, e in ipairs(also) do out("       while you're here: " .. tostring(e.name) .. "\\n") end elseif not ok2 then out("       also ERROR: " .. tostring(also) .. "\\n") end
+    end
     shown = shown + 1
     WF.manual[g.key .. ":" .. WF.stepIndex] = true
     if st.t == "accept" and st.q then log[st.q] = "open" elseif st.t == "turnin" and st.q then log[st.q] = nil ; completed[st.q] = true elseif st.t == "do" and st.q then log[st.q] = "done" end
   end
+end
+do
+  local said = {}
+  local keep = WF.Print
+  function WF:Print(m) said[#said + 1] = tostring(m) end
+  local ok, err = pcall(WF.EliteNotice, WF)
+  WF.Print = keep
+  if not ok then out("notice ERROR: " .. tostring(err) .. "\\n") end
+  for _, m in ipairs(said) do out("chat at login: " .. m .. "\\n") end
 end
 out("chapters with something to do, in order:\\n")
 for _, g in ipairs(WF.chapters) do
