@@ -23,7 +23,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.27.1"
+WF.version = "0.27.2"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))
@@ -1118,6 +1118,22 @@ function WF:IsDone(g, i)
                 if g.gen and not g.dungeon and not g.doQ[step.q] then
                     local objs = try(C_QuestLog.GetQuestObjectives, id)
                     if type(objs) == "table" and #objs > 0 then return true end
+                end
+                -- Its work was skipped by hand (a slow drop you gave up on):
+                -- the hand-in steps aside with it, so one Skip is enough.
+                -- It comes back by itself if the quest does get finished.
+                if g.gen and not g.dungeon and g.doQ[step.q] then
+                    local left = false
+                    for j, st in ipairs(g.steps) do
+                        if st.t == "do" and st.q == step.q and not st.cut and not st.opt and not self.manual[key(g, j)] then
+                            left = true
+                            break
+                        end
+                    end
+                    if not left then
+                        local objs = try(C_QuestLog.GetQuestObjectives, id)
+                        if type(objs) == "table" and #objs > 0 then return true end
+                    end
                 end
             end
         end

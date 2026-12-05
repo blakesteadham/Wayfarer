@@ -11,7 +11,7 @@ const set = (k, v) => { lua.lua_pushstring(L, to_luastring(v)); lua.lua_setgloba
 files.forEach((f, i) => set('SRC' + i, fs.readFileSync(W + f, 'utf8')));
 set('FILES', files.join(','));
 set('P_RACE', race); set('P_CLASS', cls); set('P_FACTION', faction); set('P_LEVEL', startLevel || '1'); set('RUN', process.env.RUN || ''); set('LEFT', process.env.LEFT || ''); set('PIN', process.env.PIN || ''); set('NAME', process.env.NAME || ''); set('VERBOSE', verbose || '');
-set('SUB', process.env.HERE || ''); set('ZONES', process.env.ZONES || ''); set('ACCEPT', process.env.ACCEPT || ''); set('LOGCAP', process.env.LOGCAP || '25'); set('NOADOPT', process.env.NOADOPT || ''); set('UNPIN', process.env.UNPIN || ''); set('READYQ', process.env.READYQ || ''); set('MANUAL', process.env.MANUAL || ''); set('DONEQ', process.env.DONEQ || ''); set('LOGQ', process.env.LOGQ || '');
+set('SUB', process.env.HERE || ''); set('ZONES', process.env.ZONES || ''); set('ACCEPT', process.env.ACCEPT || ''); set('LOGCAP', process.env.LOGCAP || '25'); set('OBJS', process.env.OBJS || ''); set('NOADOPT', process.env.NOADOPT || ''); set('UNPIN', process.env.UNPIN || ''); set('READYQ', process.env.READYQ || ''); set('MANUAL', process.env.MANUAL || ''); set('DONEQ', process.env.DONEQ || ''); set('LOGQ', process.env.LOGQ || '');
 const src = `
 unpack = unpack or table.unpack
 loadstring = loadstring or load
@@ -41,7 +41,7 @@ C_QuestLog = {
   IsQuestFlaggedCompleted = function(id) return completed[id] or false end,
   IsComplete = function(id) return log[id] == "done" end,
   ReadyForTurnIn = function(id) return log[id] == "done" end,
-  GetQuestObjectives = function(id) return nil end,
+  GetQuestObjectives = function(id) if OBJS ~= "" and log[id] then return { { text = "objective", finished = log[id] == "ready" } } end return nil end,
   GetNumQuestLogEntries = function() local c = 0 for _ in pairs(log) do c = c + 1 end return c, c end,
   GetMaxNumQuestsCanAccept = function() return tonumber(LOGCAP) or 25 end,
   GetInfo = function() return nil end,

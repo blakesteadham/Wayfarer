@@ -16,6 +16,9 @@
 #    Ravagers in the north (57-59) the generator picked.
 #  * Enraged Wildkin's last part was dropped by the generator's scarce-drop
 #    rule (the supplies are one fixed object). It is back.
+#  * Are We There, Yeti? part 2 (two Pristine Yeti Horns) stays, with a
+#    warning: it is a known slow drop (classicdb.ch comments on quest 977;
+#    Blake hit it on 2026-12-05). One Skip drops the step and its hand-in.
 #  * Left out: Are We There, Yeti? part 3 (Tanaris and Un'Goro), The Videre
 #    Elixir (Feralas), High Chief Winterfall (elite, other end of the zone),
 #    Halt the Hail (elite), the mail quests (they start in Hyjal and are in
@@ -46,7 +49,9 @@ PLAN = [
       tip="High Chief Winterfall stands in this village. He is elite: leave him."),
     D(5082, i=1, at=(66.5, 34.0)),
     T(3783), A(977),
-    D(977, at=(69.2, 40.7), text="Collect Pristine Yeti Horn from Ice Thistle Matriarchs and Patriarchs"),
+    D(977, at=(69.2, 40.7), text="Collect Pristine Yeti Horn from Ice Thistle Matriarchs and Patriarchs",
+      tip="A slow, streaky drop. Only Matriarchs and Patriarchs carry it, in and around the yeti cave; players report "
+          "the Patriarchs as the better bet. If it drags, press Skip: the hand-in steps aside with it."),
     D(92859, i=0, at=(58.0, 42.5), text="Collect Chillwind Chimaera Fur from the Chillwind Chimaeras by the lake",
       tip="The chimaeras south-west of Everlook are level 55-57. The Ravagers north of town drop it too but are 57-59."),
     D(92859, i=1, at=(58.5, 31.5), text="Collect Winterspring Owl Feather from the owls north-west of Everlook"),

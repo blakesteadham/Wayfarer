@@ -4983,7 +4983,7 @@ WF:AddGuide({
         S("do", 5082, 618, 66.5, 34, "Kill Winterfall Den Watcher", "Winterfall Den Watcher", "a4"),
         S("turnin", 3783, 618, 60.88, 37.62, "Talk to Umi Rumplesnicker"),
         S("accept", 977, 618, 60.88, 37.62, "Talk to Umi Rumplesnicker"),
-        S("do", 977, 618, 69.2, 40.7, "Collect Pristine Yeti Horn from Ice Thistle Matriarchs and Patriarchs", nil, "a3"),
+        { t = "do", q = 977, az = 618, x = 69.2, y = 40.7, text = "Collect Pristine Yeti Horn from Ice Thistle Matriarchs and Patriarchs", area = "a3", tip = "A slow, streaky drop. Only Matriarchs and Patriarchs carry it, in and around the yeti cave; players report the Patriarchs as the better bet. If it drags, press Skip: the hand-in steps aside with it." },
         { t = "do", q = 92859, az = 618, x = 58, y = 42.5, text = "Collect Chillwind Chimaera Fur from the Chillwind Chimaeras by the lake", objText = "Chillwind Chimaera Fur", area = "a2", tip = "The chimaeras south-west of Everlook are level 55-57. The Ravagers north of town drop it too but are 57-59." },
         S("do", 92859, 618, 58.5, 31.5, "Collect Winterspring Owl Feather from the owls north-west of Everlook", "Winterspring Owl Feather"),
         { t = "turnin", q = 977, az = 618, x = 60.88, y = 37.62, text = "Talk to Umi Rumplesnicker", tip = "Do not take Umi's next quest: it sends you to Tanaris and Un'Goro Crater." },
