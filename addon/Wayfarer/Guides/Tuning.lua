@@ -214,8 +214,9 @@ new({
 
 -- Winterspring was scheduled after level 60, where its quests no longer
 -- help. It sits next to Azshara and Blackmaw Hold, so it goes there.
-ord("G-A-618-52", 83.7, 83.7)
-retitle("G-A-618-52", "Winterspring: around level 57")
+-- (The Alliance chapter is planned by hand now, tools/qdb/plans/winterspring.py,
+-- and carries its own title.)
+ord("G-A-618-52~27", 83.7, 83.7)
 
 -- Blackrock Spire sat between Dire Maul and Darnassus. It joins the other
 -- Eastern Kingdoms dungeons at the end.

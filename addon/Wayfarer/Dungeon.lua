@@ -137,6 +137,9 @@ end
 function WF:DungeonBossDead(name)
     local d = self.dng
     if not d or not name then return end
+    -- Inside an instance this client hands out unit names as "secret"
+    -- values: they cannot be compared or used to look anything up.
+    if type(name) ~= "string" or (issecretvalue and issecretvalue(name)) then return end
     for j, st in ipairs(d.steps) do
         if st.boss == name then
             if not (self.dngDead and self.dngDead[name]) then

@@ -13,6 +13,7 @@ local defaults = {
     pathing = false,  -- experimental: route along ground you have walked before
     skipGrey = true,  -- leave out quests that are grey to you
     hints = true,     -- plain instructions under each step
+    elites = true,    -- offer elite quests (marked) in hand-planned chapters
     looseEnds = true, -- fold in quests from your log that the route does not cover
     record = true,    -- log where quests are accepted / turned in
     arrive = 3,       -- yards from the target before the arrow becomes the "here" marker
@@ -22,7 +23,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.26.2"
+WF.version = "0.27.0"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))
@@ -126,6 +127,34 @@ end
 local triedZone, zoneMiss = {}, 0
 function WF:ZoneID(name)
     if not name then return nil end
+    -- Standing in it: the map the game has you on is the right one, whatever
+    -- else in the map tree carries the same name (this client holds maps
+    -- from other versions of the game: Mount Hyjal is one of them).
+    local t = GetTime and GetTime() or 0
+    if (self.hereAt or -100) + 2 <= t then
+        self.hereAt = t
+        local map, guard = C_Map.GetBestMapForUnit("player"), 0
+        while map and map ~= 0 and guard < 6 do
+            local info = C_Map.GetMapInfo(map)
+            if not info then break end
+            if info.mapType == 3 then
+                if info.name and self.zoneIDs[info.name] ~= map
+                    and try(C_Map.GetWorldPosFromMapPos, map, CreateVector2D(0.5, 0.5)) ~= nil then
+                    self.zoneIDs[info.name] = map
+                    zoneRank[info.name] = 0
+                    -- positions worked out through the other map are stale
+                    if self.fm then
+                        for _, list in pairs(self.fm) do
+                            for _, m in ipairs(list) do if m.zone == info.name then m.c = nil end end
+                        end
+                    end
+                end
+                break
+            end
+            map = info.parentMapID
+            guard = guard + 1
+        end
+    end
     local id = self.zoneIDs[name]
     if id then return id end
     local now = GetTime and GetTime() or 0
@@ -309,7 +338,12 @@ end
 -- one of them is a warning.
 function WF:StepHints(s)
     local out, warn = {}, false
-    if not s or not s.q or self.db.hints == false then return out, warn end
+    if not s or self.db.hints == false then return out, warn end
+    -- Written by hand for this step (hand-planned chapters): what the map
+    -- cannot tell you, such as an elite to avoid or a potion to drink.
+    if s.elite then out[#out + 1] = "Elite: bring a friend, or press Skip to leave it." end
+    if s.tip then out[#out + 1] = s.tip end
+    if not s.q then return out, warn end
     local q = self:QID(s)
     if not q then return out, warn end
     local t = s.t
@@ -494,6 +528,9 @@ function WF:Snapshot()
     local done = try(C_QuestLog.GetAllCompletedQuestIDs)
     snap.done = done and table.concat(done, ",") or "unavailable"
     self.db.snapshots = self.db.snapshots or {}
+    -- While logging out the game has already let go of most of this: an
+    -- empty picture must not replace a good one.
+    if #log == 0 or snap.done == "" then return #log end
     self.db.snapshots[(UnitName("player") or "?") .. "-" .. (GetRealmName() or "?")] = snap
     return #log
 end
@@ -657,6 +694,17 @@ function WF:LoadChar()
     self.db.chars[id] = self.db.chars[id] or { manual = {} }
     self.manual = self.db.chars[id].manual
     self.char = self.db.chars[id]
+    -- A chapter that was rebuilt has a new key (old skips must not land on
+    -- different steps). The chapter you chose or were settled in follows it.
+    for old, new in pairs(self.rekey or {}) do
+        if self.char.pin == old then self.char.pin = new end
+        if self.char.cur == old then self.char.cur = new end
+    end
+end
+
+function WF:Rekey(old, new)
+    self.rekey = self.rekey or {}
+    self.rekey[old] = new
 end
 
 function WF:AddGuide(g)
@@ -1002,6 +1050,18 @@ function WF:IsDone(g, i)
     end
     -- A travel step that only matters while you carry a certain quest.
     if step.needq and not inLog(step.needq) then return true end
+    -- The way in to a zone: pointless once you stand in it, or can fly in.
+    if step.entry then
+        local zone = GetRealZoneText and GetRealZoneText() or ""
+        if zone == step.entry.zone then return true end
+        for _, fp in ipairs(step.entry) do
+            if not fp.zone then fp.zone = self:AreaZone(fp.az) end
+            if self:TaxiKnown(fp) then return true end
+        end
+    end
+    -- Elite quests are offered where they are, flagged; switched off in the
+    -- settings they are never picked up (what you already carry still shows).
+    if step.elite and step.t == "accept" and self.db.elites == false and not inLog(self:QID(step)) then return true end
     if step.fp then return self.manual["fp:" .. step.fp] or self:TaxiKnown(step) end
     if step.inn then return self.manual["inn:" .. step.inn] or false end
     if step.class and step.class ~= self.class then return true end
@@ -1045,7 +1105,7 @@ function WF:IsDone(g, i)
                     for _, st in ipairs(g.steps) do
                         if st.dungeon and st.q then g.dungeonQ[st.q] = true end
                         if st.post and st.q then g.postQ[st.q] = true end
-                        if st.t == "do" and st.q and not st.cut then g.doQ[st.q] = true end
+                        if st.t == "do" and st.q and not st.cut and not st.opt then g.doQ[st.q] = true end
                     end
                 end
                 -- (unless what is left is a part done outside, which has its own step)
@@ -1062,6 +1122,9 @@ function WF:IsDone(g, i)
         end
         if t == "turnin" then return turnedIn(id) end
         if turnedIn(id) or ready(id) then return true end
+        -- Work worth doing only while you are there anyway (a slow drop):
+        -- listed under "While you're here", never the step you are sent to.
+        if step.opt then return true end
         -- A step for one objective of the quest (one item to pick up).
         if step.obj or step.objText then return self:ObjectiveDone(id, step) end
         return false
@@ -1794,7 +1857,17 @@ end
 function WF:LogFull()
     local _, n = try(C_QuestLog.GetNumQuestLogEntries)
     local max = try(C_QuestLog.GetMaxNumQuestsCanAccept) or 25
-    return n ~= nil and n >= max
+    local full = n ~= nil and n >= max
+    -- Say so: with a full log every pick-up is passed over in silence, and
+    -- the route looks as if it had nothing to offer.
+    if full and self.Print then
+        local now = GetTime and GetTime() or 0
+        if (self.fullWarnAt or -1000) + 300 <= now then
+            self.fullWarnAt = now
+            self:Print("Your quest log is full (" .. n .. " of " .. max .. "). No pick-ups can be shown until you hand in or abandon a quest.")
+        end
+    end
+    return full
 end
 
 function WF:Near(dist)
@@ -2066,6 +2139,12 @@ function WF:LiveRecord(distText)
             tostring(pt[1]), tostring(c), pt[2] or 0, pt[3] or 0)
     end
     local s = self:Shown()
+    -- Once a minute, out of combat: the character as it stands (see Snapshot).
+    local now = GetTime and GetTime() or 0
+    if (self.snapAt or -100) + 60 <= now and not (InCombatLockdown and InCombatLockdown()) then
+        self.snapAt = now
+        pcall(self.Snapshot, self)
+    end
     local map = C_Map.GetBestMapForUnit("player")
     local info = map and C_Map.GetMapInfo(map)
     local c1, n1, w1 = self:PlayerWorld()

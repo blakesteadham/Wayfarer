@@ -126,6 +126,9 @@ function WF:BuildOptions()
     check("Show plain instructions under each step", "hints",
         "What the quest asks, in the game's own words, and whether the item it gave you is in your bags.",
         function() if WF.UpdateText then WF:UpdateText() end end)
+    check("Offer elite quests (marked, bring a friend)", "elites",
+        "Hand-planned chapters show elite quests where they are, marked as elite. Off: they are never picked up.",
+        function() WF:Reevaluate(true) end)
     check("Leave out quests that are grey to me", "skipGrey", "Quests too far below your level are not offered by the route.",
         function() WF:Reevaluate(true) end)
     check("Follow my tracked quest instead of the route", "free", "Free mode: the arrow points at the quest you are tracking.")
