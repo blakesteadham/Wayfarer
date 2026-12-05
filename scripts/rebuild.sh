@@ -22,6 +22,10 @@ python3 -I tools/qdb/emit.py build/forever.json addon/Wayfarer/Data/Quests.lua |
 python3 -I tools/qdb/route.py build/forever.json data/questie/Database/Corrections/QuestieQuestBlacklist.lua build > build/route.log
 tail -1 build/route.log
 cp build/Gen_Alliance.lua build/Gen_Horde.lua addon/Wayfarer/Guides/
+# Chapters planned by hand replace their generated versions (tools/qdb/plans).
+for plan in tools/qdb/plans/*.py; do
+  WF_DATA=build/forever.json WF_XP=data/questiedb/support/Forever/QuestXP python3 -I tools/qdb/handplan.py "$plan" --write addon/Wayfarer | grep -v "^   wrote" || true
+done
 
 ( cd tools/sim && [ -d node_modules ] || npm install --silent )
 fail=0

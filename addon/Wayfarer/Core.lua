@@ -23,7 +23,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.27.0"
+WF.version = "0.27.1"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))
@@ -975,6 +975,7 @@ end
 function WF:PinChapter(k)
     if not self.char then return end
     self.char.pin = k
+    self.char.fwd = nil
     self.view = nil
     self:Reevaluate(true)
     if k then
@@ -1053,7 +1054,7 @@ function WF:IsDone(g, i)
     -- The way in to a zone: pointless once you stand in it, or can fly in.
     if step.entry then
         local zone = GetRealZoneText and GetRealZoneText() or ""
-        if zone == step.entry.zone then return true end
+        if zone ~= "" and zone == (step.entry.zone or self:AreaZone(step.entry.az)) then return true end
         for _, fp in ipairs(step.entry) do
             if not fp.zone then fp.zone = self:AreaZone(fp.az) end
             if self:TaxiKnown(fp) then return true end
@@ -1195,6 +1196,8 @@ end
 function WF:Behind(g)
     if not g.gen or g.dungeon or g.pinned or g.loose then return false end
     if self.char and self.char.cur == g.key then return false end
+    -- A hand-planned chapter says outright what levels it is for.
+    if g.endLv == nil and g.hand and g.to then g.endLv = g.to end
     if g.endLv == nil then
         local t = (g.titles and self.home and g.titles[self.home]) or g.title or ""
         local b = t:match(": level [%d.]+ to ([%d.]+)$") or t:match(": level ([%d.]+), a short stop$") or t:match(": around level ([%d.]+)$")
@@ -1257,6 +1260,7 @@ end
 -- a level above where you are (the first level in its name). Carrying a few
 -- of its quests early is no reason to go there yet.
 function WF:Ahead(g)
+    if g.startLv == nil and g.hand and g.from then g.startLv = g.from end
     if g.startLv == nil then
         local t = (g.titles and self.home and g.titles[self.home]) or g.title or ""
         g.startLv = tonumber(t:match(": level ([%d.]+)")) or tonumber(t:match("around level ([%d.]+)$")) or false
@@ -1421,6 +1425,7 @@ function WF:Refresh()
         if cur and got ~= cur then
             -- nothing left in it: back to the route's own order
             self.char.cur = nil
+            self.char.fwd = nil
             cur = nil
         end
 
@@ -1437,6 +1442,11 @@ function WF:Refresh()
         local flying = UnitOnTaxi and UnitOnTaxi("player")
         local look = self.adoptNow and zone ~= "" and not flying
         if look then self.adoptNow = nil end
+        -- A chapter you moved on to after finishing the one you chose
+        -- stays put until it runs out: a couple of old quests in your log
+        -- from somewhere else do not pull the route back there.
+        local onward = cur and self.char and self.char.fwd == cur.key
+        if onward then look = false end
         local mid = look and not pinned and not here and self.char and self:ChapterInProgress()
         if mid then
             -- What you are in the middle of comes first: your quest log says
@@ -1477,8 +1487,30 @@ function WF:Refresh()
         -- then the zone you stand in), not from the earliest chapter that
         -- still has something in it.
         self.char.cur = nil
+        self.char.fwd = nil
         self.adoptNow = true
         self:Reevaluate(true)
+        -- Then forwards: the chapter that follows the one you chose in the
+        -- route, if it has something for you now, rather than an earlier
+        -- one with a few leftovers (finish Winterspring, go on to Hyjal).
+        local list, at = self.chapters or {}, nil
+        for i, g in ipairs(list) do if g == first then at = i break end end
+        for i = (at or #list) + 1, #list do
+            local g = list[i]
+            if g.gen and not g.loose and not self:Behind(g) and not self:Ahead(g) then
+                local has = false
+                for j = 1, #g.steps do
+                    if not self:IsDone(g, j) then has = true break end
+                end
+                if has then
+                    self.char.cur = g.key
+                    self.char.fwd = g.key
+                    self.adoptNow = nil
+                    self:Refresh()
+                    break
+                end
+            end
+        end
         self.unpinning = nil
         local name = (first.title or "That chapter"):gsub(":.*$", "")
         self:Print(name .. " is finished: nothing is left in it for this character. Next: "

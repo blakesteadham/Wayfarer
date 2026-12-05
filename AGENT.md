@@ -87,3 +87,26 @@ late pick-ups for the chapters it covers.
 Applied to every zone chapter of both factions, levels 1 to 60 (2026-12-02).
 The engine has the same rule live (`WF:NearbyFirst`): pick-ups, ready
 hand-ins and flight paths a short walk away come before a trip.
+
+## Hand-planned chapters
+
+Some zones are planned by hand because the generator gets them wrong (it
+cannot see roads, elites, or which hub a zone means you to reach first):
+`tools/qdb/plans/*.py`, turned into Lua by `tools/qdb/handplan.py`.
+
+- A plan is an ordered list of steps (`A` accept, `D` do, `T` hand in, `GO`,
+  `FP`, `HOME`), with `only('A'|'H', [...])` for one faction. Positions and
+  wording come from the dataset unless the step gives them.
+- `handplan.py plan.py` plays the plan through and refuses it if a quest is
+  taken before what it depends on, worked on without being held, or never
+  handed in. `--list` prints the steps, `--write ADDON` replaces the
+  generated chapter in `Guides/Gen_<Side>.lua` (new key ending `~27`, with a
+  `WF:Rekey` line so a chapter someone had chosen follows the rename).
+- Step extras the engine understands: `tip` (a line of advice under the
+  step), `elite` (marked, can be switched off in settings), `opt` (a "do"
+  that is only listed under "While you're here"), `entry` (a way-in step
+  that vanishes once you stand in the zone or know its flight paths).
+- Every decision in a plan is written at the top of the plan file with the
+  public source it rests on. Keep it that way: check sources before changing
+  an order, and say what was left out and why.
+- `scripts/rebuild.sh` applies the plans after regenerating.

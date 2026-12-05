@@ -609,11 +609,13 @@ for nid, n in N.items():
     sub, nm = str(n.get('subName') or ''), str(n.get('name') or '')
     fl = num(n.get('npcFlags'))
     side_ = n.get('friendlyToFaction') if isinstance(n.get('friendlyToFaction'), str) else ''
-    is_fm = fl & 8 or any(w in sub for w in ('Gryphon Master', 'Wind Rider Master', 'Hippogryph Master', 'Bat Handler', 'Flight Master'))
+    is_fm = fl & 8 or any(w in sub for w in ('Gryphon Master', 'Wind Rider Master', 'Hippogryph Master', 'Bat Handler', 'Flight Master',
+                                              'Flight Mistress'))
     is_inn = (fl & 128 or sub == 'Innkeeper' or nm.startswith('Innkeeper')) and not is_fm
     if not (is_fm or is_inn) or not side_: continue
     for z, pts in spawns(n).items():
-        if z in ZONES and pts and pts[0][0] >= 0:
+        # (Moonglade, 493, has no chapter of its own but hand-planned chapters fly there)
+        if (z in ZONES or (is_fm and z == 493)) and pts and pts[0][0] >= 0:
             (FLIGHT if is_fm else INNS)[z].append((int(nid), nm, side_, pts[0]))
 
 
@@ -782,7 +784,7 @@ def emit(side, chapters, path):
     # air to the start of a chapter instead of pointing across the map.
     fms = []
     for zone in sorted(FLIGHT):
-        if zone not in ZONES: continue
+        if zone not in ZONES and zone != 493: continue
         for nid, nm, f, pt in FLIGHT[zone]:
             if side[0] in f: fms.append('    { az = %d, x = %s, y = %s, name = %s },' % (zone, fmt(pt[0]), fmt(pt[1]), lua(nm)))
     out += ['WF:AddFlightMasters(%s, {' % lua(side)] + fms + ['})', '']

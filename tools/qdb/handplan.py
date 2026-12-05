@@ -238,14 +238,16 @@ def resolve(plan, side, home):
             elif kind == 'npc': text = 'Talk to ' + str(name)
             else:
                 the = '' if "'s " in str(name) or str(name).startswith('The ') else 'the '
-                text = ('Open ' if t == 'accept' else 'Hand in at ') + the + str(name)
+                text = ('Examine ' if t == 'accept' else 'Hand in at ') + the + str(name)
             out.append(dict(base, zone=zone, x=x, y=y, text=text))
         elif t == 'do':
             tg = targets(q)
             if s.get('at'):
                 x, y = s['at']
-                out.append(dict(base, zone=zone, x=x, y=y, text=s.get('text') or (tg[s['i']][0] if s.get('i') is not None else None),
-                                objText=s.get('obj') if 'obj' in s else (tg[s['i']][1] if s.get('i') is not None and len(tg) > 1 else None)))
+                i = s.get('i')
+                if i is None and len(tg) == 1 and not s.get('text'): i = 0
+                out.append(dict(base, zone=zone, x=x, y=y, text=s.get('text') or (tg[i][0] if i is not None else None),
+                                objText=s.get('obj') if 'obj' in s else (tg[i][1] if i is not None and len(tg) > 1 else None)))
                 if out[-1]['text'] is None: raise SystemExit('do %s: at= needs text=' % q)
                 continue
             idx = [s['i']] if s.get('i') is not None else list(range(len(tg)))
@@ -363,7 +365,7 @@ def emit(steps, side, meta, old):
         if s.get('needq'): extra.append('needq = %d' % s['needq'])
         if s.get('entry'):
             e = s['entry']
-            extra.append('entry = { zone = %s%s }' % (lua(e['zone']), ''.join(
+            extra.append('entry = { az = %d%s }' % (e['az'], ''.join(
                 ', { az = %d, x = %s, y = %s }' % (z, fmt(x), fmt(y)) for z, x, y in e.get('fps', []))))
         ar = ('"a%d"' % areas[n]) if (n in areas and count[areas[n]] > 1) else None
         if t == 'goto':

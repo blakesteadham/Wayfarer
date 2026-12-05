@@ -457,7 +457,8 @@ local function resequence(faction, home)
     local list = {}
     for _, g in ipairs(WF.guides) do
         -- starting zones run side by side, one per race: leave them be
-        if g.faction == faction and g.gen and g.ord and g.titles and not g.races then list[#list + 1] = g end
+        -- (hand-planned chapters state their own levels and are left as written)
+        if g.faction == faction and g.gen and g.ord and g.titles and not g.races and not g.hand then list[#list + 1] = g end
     end
     table.sort(list, function(x, y) return (x.ord[home] or 0) < (y.ord[home] or 0) end)
     local at = 0
