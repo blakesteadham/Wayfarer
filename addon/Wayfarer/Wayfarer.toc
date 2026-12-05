@@ -2,7 +2,7 @@
 ## Title: Wayfarer
 ## Notes: A natural-pace leveling guide with an arrow, auto quest accept and a minimal map line. Standalone.
 ## Author: Blake
-## Version: 0.26.1
+## Version: 0.26.2
 ## SavedVariables: WayfarerDB
 
 Core.lua

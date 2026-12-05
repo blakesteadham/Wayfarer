@@ -22,7 +22,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.26.1"
+WF.version = "0.26.2"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))

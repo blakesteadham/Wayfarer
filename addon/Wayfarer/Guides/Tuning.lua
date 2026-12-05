@@ -411,6 +411,14 @@ end
 for _, q in ipairs({
     8367, 8369, 8371, 8375, 8396, 8403, 8430, 8439, 98893, 98901,
     1560, 97540,
+    -- Dungeon quests that sat in a zone chapter as if they were done outdoors.
+    -- Blackmaw Pouches (and its repeat): "Enter Blackmaw Hold and recover 5
+    -- Blackmaw Pouches", a level 60 quest shown in Azshara at level 55.
+    -- Tome of Twilight: "Kill Nar'gurk within Krol'dok Stronghold".
+    97327, 96246, 94984,
+    -- The Videre Elixir and Meet at the Grave (Winterspring): a trip to
+    -- Feralas and then to Tanaris in the middle of the Winterspring chapter.
+    3909, 3912,
 }) do GONE[q] = true end
 for _, g in ipairs(WF.guides) do
     for _, st in ipairs(g.steps) do
