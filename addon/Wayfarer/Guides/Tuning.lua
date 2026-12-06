@@ -377,6 +377,45 @@ WF:AddRepQuests(576, 4, "Timbermaw Hold", {
     86925, 86926 -- from the Legashi Cauldron, which only matters once An Unlikely Source is done
 })
 
+-- Barkskin Burrow (Mount Hyjal, faction 2747) gives its quests in batches
+-- as your standing rises, and no published source says which standing opens
+-- which. What Blake was offered at Unfriendly on 2026-12-05, after Meet the
+-- Elders (the addon's own record of his game): Deal Dread to Deadwood and
+-- Barkskin Beginnings from Elder Mistpaw, Windswept Wards from Thobon
+-- Sapclaw, Barkbound Blessings from Suma Mossmane. Not offered: Shatter the
+-- Stonewatchers and Deeproar Down (Elder Mistpaw), Mystic Mix and Wicked
+-- Wisdom (Elder Pinespeaker). Fennar Mossmane and Dala Fairmaw were not
+-- asked, but he walked past both looking for quests and took one from
+-- Thobon, who is not in the route, so they most likely had nothing either:
+-- Herbs of the Hollow, Water of Hyjal, Burrow Beetles. All seven wait for
+-- Neutral, the next standing. If that is still too low the route drops them
+-- at the NPC (WF:SeeOffers); if one is offered sooner the automation takes
+-- it whenever that furbolg's window is opened. The faction is watched, so
+-- the route looks again when the standing goes up a step (WF:StandingCheck).
+WF:AddRepQuests(2747, 4, "Barkskin Burrow", { 93832, 95107, 95108, 93833, 93828, 93830, 93834 }, true)
+
+---------------------------------------------------------------------------
+-- Quests the route leaves out
+---------------------------------------------------------------------------
+-- Offered by NPCs the route visits but not part of it (see the notes at the
+-- top of tools/qdb/plans/hyjal.py for each). The automation takes every
+-- quest an NPC offers, so these ended up in the log with no steps: Blake got
+-- Windswept Wards that way. They are left for the player to take by hand.
+WF:AddLeave({
+    [93827] = "its harpies are at the Shrine of Aviana and its hand-in back in the burrow, across the zone",
+    [95273] = "a level 59 elite follow-up inside Deadwood Den",
+    [96666] = "it asks for Friendly with the Barkskin, far more reputation than the quests give",
+    [92189] = "it wants crafted goods", [92433] = "it wants crafted goods", [97119] = "it wants crafted goods",
+    [91564] = "it wants crafted goods", [95769] = "it wants crafted goods", [90854] = "it wants crafted goods",
+    [96077] = "it ends on another continent", [96529] = "it ends on another continent",
+    [92101] = "it ends on another continent", [93510] = "it ends on another continent",
+    [92102] = "it ends on another continent", [93551] = "it ends on another continent",
+    [84146] = "it ends on another continent", [84212] = "it ends on another continent",
+    [92017] = "half of it drops at the far side of the zone",
+    [97010] = "a ride back across Dae'gun", [96494] = "a ride back across Dae'gun", [92011] = "a ride back across Dae'gun",
+    [96558] = "an elite quest",
+})
+
 ---------------------------------------------------------------------------
 -- Quests that no longer exist
 ---------------------------------------------------------------------------
@@ -420,6 +459,10 @@ for _, q in ipairs({
     -- The Videre Elixir and Meet at the Grave (Winterspring): a trip to
     -- Feralas and then to Tanaris in the middle of the Winterspring chapter.
     3909, 3912,
+    -- Beads for Brerufa (Mount Hyjal) is not a quest you can take: her
+    -- window goes straight to "hand over 8 Deadwood Tribal Beads". A step to
+    -- pick it up could never finish, and Blake had to skip it by hand.
+    93925,
 }) do GONE[q] = true end
 for _, g in ipairs(WF.guides) do
     for _, st in ipairs(g.steps) do

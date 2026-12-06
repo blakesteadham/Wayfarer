@@ -49,6 +49,38 @@
 #     showed the burrow's pick-ups, and the Barkskin attack you until her
 #     quest is handed in). So every hub's pick-ups must be listed where you
 #     want them taken.
+#   * The burrow gives its quests in batches as your standing rises, and the
+#     dataset has no standing on any of them. What is known: you start
+#     Hostile; Balance Through Strength takes you to Unfriendly (wow-pro and
+#     expcarry reputation guides); Of Friend and Fur appears at Unfriendly
+#     (bald.gg, from player reports); Meet the Elders opens Barkbound
+#     Blessings, Deal Dread to Deadwood and Windswept Wards (top Wowhead
+#     comment on quest 91697). What is not known: when the others open. A
+#     Wowhead comment on the Barkskin Satchel says each new standing opens
+#     another batch; a player says Wicked Wisdom needs Neutral; Blake was not
+#     offered Shatter the Stonewatchers at Unfriendly (2026-12-05). So the
+#     rest are asked for once, in a row, and dropped if not offered.
+#     UPDATE the same evening, from the addon's record of Blake's game at
+#     Unfriendly (after Meet the Elders): Elder Mistpaw offered Deal Dread to
+#     Deadwood and Barkskin Beginnings; Thobon Sapclaw Windswept Wards; Suma
+#     Mossmane Barkbound Blessings. Elder Mistpaw did not offer Shatter the
+#     Stonewatchers or Deeproar Down, Elder Pinespeaker neither Mystic Mix
+#     nor Wicked Wisdom: those four are held until Neutral in
+#     Guides/Tuning.lua. Fennar Mossmane and Dala Fairmaw were not asked.
+#     Reaching Neutral takes about 1,700 reputation more than the Unfriendly
+#     quests give, which is a dozen bead hand-ins: not something a levelling
+#     route should ask for, so nothing later in the plan depends on it.
+#   * Beads for Brerufa cannot be picked up: her window goes straight to the
+#     hand-in. Its steps are cut in Guides/Tuning.lua (kept here so that step
+#     numbers do not move under a player's skips).
+#   * Quests the route leaves out are listed in Guides/Tuning.lua
+#     (WF:AddLeave) so the automation does not take them: Windswept Wards
+#     was auto-accepted and sat in the log with no steps.
+#     The addon drops a pick-up its NPC does not offer (WF:SeeOffers) and
+#     looks again when a standing rises (WF:StandingCheck, faction 2747).
+#     Their work and hand-in steps further on only show for quests in the
+#     log. When the saved file shows what each furbolg offered at which
+#     standing (db.offers), write it here and order the section by it.
 #   * Left out, with reasons:
 #       - bring-me crafted goods (Back to the Grind, Now We're Cooking,
 #         Itching for a Fixing, Threading a Solution, Leather for Inclement
@@ -178,15 +210,30 @@ PLAN = [
     A(91697),
     D(91697, at=(21.7, 79.2), text="Speak with Elder Pinespeaker and Elder Mistpaw at the campfire inside the burrow"),
     T(91697),
-    A(93826), A(93832), A(95107), A(94504, carry=True),
-    A(95108), A(93833, carry=True),
-    A(93828), A(93830),
-    A(93834, carry=True, tip="A slow drop from the beetles in the burrow. Kill the ones in your way; it is not worth farming."),
+    # Deal Dread to Deadwood and Barkbound Blessings are what Meet the Elders
+    # opens (see the notes at the top). The rest of the burrow opens with
+    # standing, and nobody has published which standing: they are asked for
+    # once, here, and the addon sets aside whatever a furbolg does not offer
+    # the moment his window opens. The order of these pick-ups is kept as it
+    # was first published, because a player's skips go by step number.
+    A(93826),
+    A(93832, text="Ask Elder Mistpaw for Shatter the Stonewatchers",
+      tip="The burrow gives most of its quests as your Barkskin standing rises. If a furbolg has nothing for you, the "
+          "guide drops that pick-up and moves on."),
+    A(95107, text="Ask Elder Mistpaw for Deeproar Down"),
+    A(94504, carry=True, text="Ask Elder Mistpaw for Barkskin Beginnings"),
+    A(95108, text="Ask Elder Pinespeaker for Mystic Mix"),
+    A(93833, carry=True, text="Ask Elder Pinespeaker for Wicked Wisdom"),
+    A(93828, text="See whether Fennar Mossmane has work for you yet"),
+    A(93830, text="Ask Fennar Mossmane for Water of Hyjal"),
+    A(93834, carry=True, text="See whether Dala Fairmaw has work for you yet",
+      tip="Burrow Beetles: a slow drop from the beetles in the burrow. Kill the ones in your way; it is not worth farming."),
     A(93825),
     D(93828, at=(21.0, 78.6), text="Collect 10 Dried Hanging Herbs around the burrow"),
     D(93834, opt=True),
     D(93825),
-    D(93826),
+    D(93826, tip="Keep the Deadwood Tribal Beads these furbolgs drop. Brerufa takes 8 at a time for reputation, whenever "
+                 "you pass her."),
     D(93833, opt=True, text="Collect Intact Owl Bodies from the Hyjal Owls around the Deadwood camp"),
     T(93828), T(93825), T(93826),
     T(93834, nodo=True), T(93833, nodo=True),

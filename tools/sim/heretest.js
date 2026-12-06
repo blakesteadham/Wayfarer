@@ -11,7 +11,7 @@ const set = (k, v) => { lua.lua_pushstring(L, to_luastring(v)); lua.lua_setgloba
 files.forEach((f, i) => set('SRC' + i, fs.readFileSync(W + f, 'utf8')));
 set('FILES', files.join(','));
 set('P_RACE', race); set('P_CLASS', cls); set('P_FACTION', faction); set('P_LEVEL', startLevel || '1'); set('RUN', process.env.RUN || ''); set('LEFT', process.env.LEFT || ''); set('PIN', process.env.PIN || ''); set('NAME', process.env.NAME || ''); set('VERBOSE', verbose || '');
-set('SUB', process.env.HERE || ''); set('ZONES', process.env.ZONES || ''); set('ACCEPT', process.env.ACCEPT || ''); set('LOGCAP', process.env.LOGCAP || '25'); set('OBJS', process.env.OBJS || ''); set('GROUP', process.env.GROUP || ''); set('POS', process.env.POS || ''); set('REP', process.env.REP || ''); set('DUMPKEY', process.env.DUMPKEY || ''); set('DUMPFROM', process.env.DUMPFROM || '1'); set('DUMPTO', process.env.DUMPTO || '9999'); set('HINTS', process.env.HINTS || ''); set('TAGELITE', process.env.TAGELITE || ''); set('NOADOPT', process.env.NOADOPT || ''); set('UNPIN', process.env.UNPIN || ''); set('READYQ', process.env.READYQ || ''); set('MANUAL', process.env.MANUAL || ''); set('DONEQ', process.env.DONEQ || ''); set('LOGQ', process.env.LOGQ || '');
+set('SUB', process.env.HERE || ''); set('ZONES', process.env.ZONES || ''); set('ACCEPT', process.env.ACCEPT || ''); set('LOGCAP', process.env.LOGCAP || '25'); set('OBJS', process.env.OBJS || ''); set('GROUP', process.env.GROUP || ''); set('SEE', process.env.SEE || ''); set('RISE', process.env.RISE || ''); set('POS', process.env.POS || ''); set('REP', process.env.REP || ''); set('DUMPKEY', process.env.DUMPKEY || ''); set('DUMPFROM', process.env.DUMPFROM || '1'); set('DUMPTO', process.env.DUMPTO || '9999'); set('HINTS', process.env.HINTS || ''); set('TAGELITE', process.env.TAGELITE || ''); set('NOADOPT', process.env.NOADOPT || ''); set('UNPIN', process.env.UNPIN || ''); set('READYQ', process.env.READYQ || ''); set('MANUAL', process.env.MANUAL || ''); set('DONEQ', process.env.DONEQ || ''); set('LOGQ', process.env.LOGQ || '');
 const src = `
 unpack = unpack or table.unpack
 loadstring = loadstring or load
@@ -139,6 +139,32 @@ if UNPIN ~= "" then
   out("after the chosen chapter runs out -> [" .. tostring(WF.guide and WF.guide.title) .. "] " .. tostring(WF.step and WF.step.text) .. "\\n")
   for _, m in ipairs(said) do out("  chat: " .. m .. "\\n") end
   os.exit(0)
+end
+-- SEE: quest givers whose windows are opened, in order: "Name:id,id|Name:" (nothing offered) or "Name:+" (a hand-in waiting)
+if SEE ~= "" then
+  local keep = WF.Print
+  function WF:Print(m) out("  chat: " .. tostring(m) .. "\\n") end
+  for part in SEE:gmatch("[^|]+") do
+    local npc, list = part:match("^(.-):(.*)$")
+    local ids = {}
+    for q in list:gmatch("%d+") do ids[tonumber(q)] = true end
+    local ok, err = pcall(WF.SeeOffers, WF, npc, ids, {}, list:find("+", 1, true) ~= nil)
+    if not ok then out("SeeOffers ERROR: " .. tostring(err) .. "\\n") end
+    WF:Refresh()
+    out("after opening " .. npc .. " -> " .. (WF.step and ("#" .. tostring(WF.stepIndex) .. " " .. tostring(WF.step.text or WF.step.name)) or "nothing") .. "\\n")
+  end
+  if RISE ~= "" then
+    -- RISE: "faction:standing" the standing goes up to
+    pcall(WF.StandingCheck, WF)
+    local f, r = RISE:match("(%d+):(%d+)")
+    local rep = { [tonumber(f)] = tonumber(r) }
+    C_Reputation = { GetFactionDataByID = function(id) return rep[id] and { reaction = rep[id], currentStanding = 0 } or nil end }
+    local ok, err = pcall(WF.StandingCheck, WF)
+    if not ok then out("StandingCheck ERROR: " .. tostring(err) .. "\\n") end
+    WF:Refresh()
+    out("after the standing rose -> " .. (WF.step and ("#" .. tostring(WF.stepIndex) .. " " .. tostring(WF.step.text or WF.step.name)) or "nothing") .. "\\n")
+  end
+  WF.Print = keep
 end
 -- NEXT8: play the next few steps forward as the game would
 do

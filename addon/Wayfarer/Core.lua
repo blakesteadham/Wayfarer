@@ -23,7 +23,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.29.0"
+WF.version = "0.30.0"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))
@@ -706,6 +706,13 @@ function WF:LoadChar()
         if self.char.pin == old then self.char.pin = new end
         if self.char.cur == old then self.char.cur = new end
     end
+    -- Pick-ups set aside under the old rule (until your next level) stay set
+    -- aside under the new one (until the NPC offers them).
+    if self.char.deferred then
+        self.char.notOffered = self.char.notOffered or {}
+        for k in pairs(self.char.deferred) do self.char.notOffered[k] = true end
+        self.char.deferred = nil
+    end
 end
 
 function WF:Rekey(old, new)
@@ -1020,6 +1027,13 @@ function WF:AddElite(ids)
     for _, id in ipairs(ids) do self.eliteIDs[id] = true end
 end
 
+-- Quests an NPC on the route offers that the route leaves out, with the
+-- reason. The automation does not take them (Auto.lua); the choice is yours.
+function WF:AddLeave(list)
+    self.leave = self.leave or {}
+    for id, why in pairs(list) do self.leave[id] = why end
+end
+
 local eliteTag = {}
 function WF:GameElite(id)
     if type(id) ~= "number" or id == 0 then return false end
@@ -1106,7 +1120,7 @@ function WF:EliteNotice()
     self.toldElite = true
     self:Print((#names == 1 and "An elite (group) quest in your log is left out of the route: "
         or "Elite (group) quests in your log are left out of the route: ") .. table.concat(names, ", ")
-        .. ". Tick \"I have a group\" in /wf to bring them in.")
+        .. ". Tick \"I have a group\" in /wf to bring " .. (#names == 1 and "it" or "them") .. " in.")
 end
 
 -- True for a step of an elite quest while the route is leaving those alone.
@@ -1273,14 +1287,18 @@ end
 -- True while a pickup should wait: you are under its required level, or
 -- you stood at the NPC and it was not on offer (see WF:Defer).
 -- Quests whose NPCs are hostile until you stand well enough with a faction.
-function WF:AddRepQuests(faction, standing, name, ids)
+-- (strict: if this client cannot report reputation at all, hold them anyway.
+-- For quests known not to be offered below the standing, where showing them
+-- would send you to an NPC with nothing for you.)
+function WF:AddRepQuests(faction, standing, name, ids, strict)
     self.repQ = self.repQ or {}
-    for _, id in ipairs(ids) do self.repQ[id] = { faction, standing, name } end
+    for _, id in ipairs(ids) do self.repQ[id] = { faction, standing, name, strict } end
+    self:WatchFaction(faction)
 end
 
 -- True when you stand at least that well with the faction (4 = Neutral).
 -- If this client cannot say, nothing is held back.
-function WF:RepOK(faction, standing)
+function WF:RepOK(faction, standing, strict)
     local now = GetTime and GetTime() or 0
     self.repCache = self.repCache or {}
     local c = self.repCache[faction]
@@ -1295,7 +1313,7 @@ function WF:RepOK(faction, standing)
         local _, _, st = try(GetFactionInfoByID, faction)
         have = st or 0
     else
-        have = 8
+        have = strict and 0 or 8
     end
     self.repCache[faction] = { t = now, v = have }
     return have >= standing
@@ -1303,7 +1321,7 @@ end
 
 function WF:RepHeld(q)
     local r = self.repQ and q and self.repQ[q]
-    return r and not self:RepOK(r[1], r[2]) and r or nil
+    return r and not self:RepOK(r[1], r[2], r[4]) and r or nil
 end
 
 function WF:NotYet(g, i)
@@ -1315,12 +1333,14 @@ function WF:NotYet(g, i)
     -- An earlier quest it depends on is not finished yet.
     -- (Generated chapters only: hand-written ones were ordered and tested by hand.)
     if g.gen and type(st.q) == "number" and not self:PrereqsMet(st.q) then return true end
-    -- Set aside because it was not on offer (WF:Defer). Kept with the
-    -- character, so a /reload or a chapter change cannot bring it back
-    -- and send you across the world to an NPC who has nothing for you.
-    local kept = self.char and self.char.deferred
-    local at = (self.deferred and self.deferred[key(g, i)]) or (kept and kept[key(g, i)])
-    return at ~= nil and lvl <= at
+    -- Set aside because its NPC was not offering it (WF:SeeOffers, WF:Defer).
+    -- Kept with the character. It is not come back for when you gain a
+    -- level, as it once was: the route runs in order, so that would be a
+    -- ride back to an earlier hub for a quest that may still not be there.
+    -- It returns when the NPC is seen offering it, when your standing with a
+    -- faction rises (WF:StandingCheck), or on Re-evaluate.
+    local off = self.char and self.char.notOffered
+    return off ~= nil and off[key(g, i)] == true
 end
 
 -- A zone chapter is behind you when you are a full level past where it was
@@ -1475,30 +1495,122 @@ function WF:AtDungeon(g)
 end
 
 -- Called when you have stood at a quest giver for a while and the quest
--- never landed in your log: it probably needs a level or an earlier quest.
--- Set it aside until you next level up so the route can carry on.
+-- never landed in your log: it is not there for you. Set it aside so the
+-- route can carry on (see WF:NotYet for when it returns).
 function WF:Defer()
     local g, i, st = self.guide, self.stepIndex, self.step
-    if not (g and i and st and st.t == "accept") or self.view then return end
-    self.deferred = self.deferred or {}
-    self.deferred[key(g, i)] = UnitLevel("player")
-    if self.char then
-        self.char.deferred = self.char.deferred or {}
-        self.char.deferred[key(g, i)] = UnitLevel("player")
-    end
-    -- Second time you have stood here with nothing on offer: the NPC or the
-    -- quest is not there for you. Drop it for good rather than keep returning.
-    local tries = self.char and self.char.tries
-    if self.char and not tries then tries = {} self.char.tries = tries end
-    local k = key(g, i)
-    if tries then tries[k] = (tries[k] or 0) + 1 end
-    if tries and tries[k] >= 2 then
-        self.manual[k] = true
-        self:Print((st.name or "That quest") .. " still isn't there. Dropped from your route (un-skip it in settings if it turns up).")
-    else
-        self:Print((st.name or "That quest") .. " isn't on offer yet. Moving on; I'll bring you back after your next level.")
-    end
+    if not (g and i and st and st.t == "accept") or self.view or not self.char then return end
+    self.char.notOffered = self.char.notOffered or {}
+    self.char.notOffered[key(g, i)] = true
+    self:Print((st.name or "That quest") .. " isn't on offer. Set aside: it is picked up if it is offered on a later visit.")
     self:Refresh()
+end
+
+---------------------------------------------------------------------------
+-- What a quest giver offers
+---------------------------------------------------------------------------
+-- The quest data does not know every condition a quest has, reputation
+-- above all. The game does: a quest giver's window lists what it offers.
+-- A pick-up the route expects from that NPC which is not in the list is not
+-- there for you, so it is set aside on the spot, every pick-up of that NPC
+-- at once, before the route ever asks for it. If the NPC offers it on a
+-- later visit the mark comes off and the automation takes it.
+-- Nothing is judged while the window also holds a quest ready to hand in:
+-- handing in is what opens the next ones.
+-- (Blake, 2026-12-05: sent to Elder Mistpaw for Shatter the Stonewatchers,
+-- which the Barkskin only give at a higher standing than he had.)
+function WF:SeeOffers(npc, offered, titles, handIn)
+    if type(npc) ~= "string" or npc == "" or (issecretvalue and issecretvalue(npc)) then return end
+    if IsInInstance() or not self.char or not self.db then return end
+    -- Keep what was seen: it is the only record of what a standing unlocks.
+    local seen = {}
+    for id in pairs(offered) do seen[#seen + 1] = tostring(id) end
+    table.sort(seen)
+    self.db.offers = self.db.offers or {}
+    local n = 0
+    for _ in pairs(self.db.offers) do n = n + 1 end
+    if n > 150 then self.db.offers = {} end
+    self.db.offers[npc] = date("%m-%d %H:%M") .. " L" .. UnitLevel("player") .. " offers " .. (#seen > 0 and table.concat(seen, ",") or "nothing")
+        .. (handIn and " (hand-in waiting)" or "") .. self:StandingNote()
+    local g = self.guide
+    if not g or g.dungeon then return end
+    self.char.notOffered = self.char.notOffered or {}
+    local set, changed, missing = self.char.notOffered, false, {}
+    for i, st in ipairs(g.steps) do
+        if st.t == "accept" and not st.cut then
+            local id = self:QID(st)
+            local d = type(id) == "number" and self.Q and self.Q[id]
+            if d and d[6] and d[6][4] == npc then
+                local k = key(g, i)
+                if offered[id] or (d[1] and titles[d[1]]) then
+                    if set[k] then set[k] = nil changed = true end
+                elseif not handIn and not set[k] and not inLog(id) and not turnedIn(id) and not self.manual[k]
+                    and not self:NotYet(g, i) and not self:IsDone(g, i) then
+                    set[k] = true
+                    changed = true
+                    missing[#missing + 1] = d[1] or tostring(id)
+                end
+            end
+        end
+    end
+    if #missing > 0 then
+        self:Print(npc .. " is not offering " .. table.concat(missing, ", ") .. " yet. Set aside: the guide moves on, and "
+            .. (#missing == 1 and "it is" or "they are") .. " picked up if offered on a later visit.")
+    end
+    if changed then self:Refresh() end
+end
+
+-- Your standing with the factions the route cares about, for the record.
+function WF:StandingNote(brief)
+    local out = ""
+    for _, f in ipairs(self.repWatch or {}) do
+        local reaction, value
+        if C_Reputation and C_Reputation.GetFactionDataByID then
+            local d = try(C_Reputation.GetFactionDataByID, f)
+            if type(d) == "table" then reaction, value = d.reaction, d.currentStanding end
+        elseif GetFactionInfoByID then
+            local _, _, st, _, _, v = try(GetFactionInfoByID, f)
+            reaction, value = st, v
+        end
+        -- (brief: the standing only; the points move with every kill)
+        out = out .. " | faction " .. f .. " standing " .. tostring(reaction) .. (brief and "" or (" at " .. tostring(value)))
+    end
+    return out
+end
+
+function WF:WatchFaction(id)
+    self.repWatch = self.repWatch or {}
+    for _, f in ipairs(self.repWatch) do if f == id then return end end
+    self.repWatch[#self.repWatch + 1] = id
+end
+
+-- A higher standing with a faction is what opens reputation quests. When
+-- one rises a step (Unfriendly to Neutral, say), everything set aside as
+-- "not offered" is looked at again: the route goes back to those NPCs.
+function WF:StandingCheck()
+    if not self.char then return end
+    local now = {}
+    for _, f in ipairs(self.repWatch or {}) do
+        local reaction
+        if C_Reputation and C_Reputation.GetFactionDataByID then
+            local d = try(C_Reputation.GetFactionDataByID, f)
+            reaction = type(d) == "table" and d.reaction or nil
+        elseif GetFactionInfoByID then
+            local _, _, st = try(GetFactionInfoByID, f)
+            reaction = st
+        end
+        if type(reaction) == "number" then now[f] = reaction end
+    end
+    local was, rose = self.standing or {}, false
+    for f, r in pairs(now) do
+        if was[f] and r > was[f] then rose = true end
+    end
+    self.standing = now
+    if rose and self.char.notOffered and next(self.char.notOffered) then
+        self.char.notOffered = nil
+        self:Print("Your standing with a faction rose: looking again at the quests that were not on offer.")
+        self:Refresh()
+    end
 end
 
 function WF:Refresh()
@@ -1705,9 +1817,8 @@ end
 -- Work out afresh what is still worth doing, and say what changed.
 function WF:Reevaluate(quiet)
     if not quiet then self.adoptNow = true end
-    self.deferred = {}
     -- Only pressing Re-evaluate yourself gives set-aside pick-ups another try.
-    if not quiet and self.char then self.char.deferred = nil end
+    if not quiet and self.char then self.char.notOffered = nil end
     self.view = nil
     self.guide = self:PickGuide()
     -- Drop any earlier loose-ends chapter, then rebuild it.
@@ -2268,14 +2379,16 @@ function WF:LiveRecord(distText)
         ub and math.floor(ub) or "-", tostring(ui), tostring(self.db.upos), tostring(GetRealZoneText and GetRealZoneText()),
         approx and " (approximate position)" or "")
     local line = string.format("%s v%s | arrow says: %s | step: %s | chapter: %s | zone %s -> map %s | you: map %s (%s, parent %s) cont %s %s,%s | route: %s | instance %s",
-        date("%m-%d %H:%M:%S"), tostring(self.version), tostring(distText), s and tostring(s.text or s.name) or "none",
+        date("%m-%d %H:%M:%S"), tostring(self.version), tostring(distText),
+        s and ("#" .. tostring(self.stepIndex) .. " " .. tostring(s.text or s.name)) or "none",
         self.guide and tostring(self.guide.title) or "none", s and tostring(s.zone) or "-", s and s.zone and tostring(self:ZoneID(s.zone)) or "-",
         tostring(map), tostring(info and info.name), tostring(info and info.parentMapID), tostring(c1),
         n1 and math.floor(n1) or "-", w1 and math.floor(w1) or "-", #legs > 0 and table.concat(legs, " > ") or "none",
         tostring(IsInInstance and IsInInstance()) .. " | " .. tostring(s and s.t) .. " q" .. tostring(s and s.q)
             .. (s and s.q and ((inLog(s.q) and " in log" or " not in log") .. (ready(s.q) and " ready" or "")) or "")
             .. " lvl " .. tostring(UnitLevel("player")) .. " key " .. tostring(self.guide and self.guide.key)
-            .. " pin " .. tostring(self.char and self.char.pin) .. " | subzone " .. tostring(GetSubZoneText and GetSubZoneText()) .. " | at dungeon " .. tostring(self.hereKey) .. " | settled in " .. tostring(self.char and self.char.cur))
+            .. " pin " .. tostring(self.char and self.char.pin) .. " | subzone " .. tostring(GetSubZoneText and GetSubZoneText()) .. " | at dungeon " .. tostring(self.hereKey) .. " | settled in " .. tostring(self.char and self.char.cur)
+            .. self:StandingNote(true))
     -- keep a line only when the picture changed (ignoring the clock)
     local key = line:sub(16):gsub("cont %S+ %S+,%S+ |", ""):gsub("%d+ yd", "yd"):gsub("raw pos %S+ ", "")
     if key ~= self.liveKey then
@@ -2389,6 +2502,7 @@ pcall(ev.RegisterEvent, ev, "ADDON_ACTION_BLOCKED")
 pcall(ev.RegisterEvent, ev, "ADDON_ACTION_FORBIDDEN")
 pcall(ev.RegisterEvent, ev, "HEARTHSTONE_BOUND")
 pcall(ev.RegisterEvent, ev, "UI_INFO_MESSAGE")
+pcall(ev.RegisterEvent, ev, "UPDATE_FACTION")
 
 ev:SetScript("OnEvent", WF.safe(function(_, event, ...)
     if event == "ADDON_LOADED" then
@@ -2427,6 +2541,7 @@ ev:SetScript("OnEvent", WF.safe(function(_, event, ...)
         WF.adoptNow = true -- look at where you are standing
         C_Timer.After(3, function() WF.safe(WF.Reevaluate)(WF, true) end)
         C_Timer.After(8, function() WF.safe(WF.EliteNotice)(WF) end)
+        C_Timer.After(5, function() WF.safe(WF.StandingCheck)(WF) end)
         if WF.BuildUI then WF:BuildUI() end
         if not WF.guide and not WF.greeted then
             WF.greeted = true
@@ -2447,6 +2562,7 @@ ev:SetScript("OnEvent", WF.safe(function(_, event, ...)
         return
     end
     if event == "TAXIMAP_OPENED" then WF:ReadTaxiMap() return end
+    if event == "UPDATE_FACTION" then WF.safe(WF.StandingCheck)(WF) return end
     if event == "HEARTHSTONE_BOUND" then WF:MarkService("inn", 60) return end
     if event == "UI_INFO_MESSAGE" then
         local _, msg = ...

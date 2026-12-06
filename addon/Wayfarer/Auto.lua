@@ -62,6 +62,8 @@ local function gossip()
                     note("  skip available " .. id .. " (guide says it is picked up elsewhere)")
                 elseif WF:LeaveElite(id) then
                     note("  skip available " .. id .. " (elite quest, no group)")
+                elseif WF.leave and WF.leave[id] then
+                    note("  skip available " .. id .. " (left out of the route)")
                 elseif triedAccept[id] and not inLog(id) then
                     note("  skip available " .. id .. " (already tried, not accepted)")
                 else
@@ -85,9 +87,10 @@ local function greeting()
         end
     end
     for i = 1, (GetNumAvailableQuests and GetNumAvailableQuests() or 0) do
-        local trivial, _, repeatable = try(GetAvailableQuestInfo, i)
+        local trivial, _, repeatable, _, qid = try(GetAvailableQuestInfo, i)
         local title = GetAvailableTitle and GetAvailableTitle(i) or i
-        if not trivial and not repeatable and not triedAccept[title] then
+        local left = type(qid) == "number" and ((WF.leave and WF.leave[qid]) or WF:LeaveElite(qid))
+        if not trivial and not repeatable and not left and not triedAccept[title] then
             triedAccept[title] = true
             SelectAvailableQuest(i)
             return
@@ -112,10 +115,43 @@ local function haveQuest(id)
     return id and id ~= 0 and C_QuestLog.GetLogIndexForQuestID(id) ~= nil
 end
 
+-- Tell the route what the open quest giver offers (WF:SeeOffers): a pick-up
+-- it expects from this NPC that is not in the list is set aside at once.
+-- Runs whether or not the automation is on.
+local function offers(event)
+    local ids, titles, handIn = {}, {}, false
+    if event == "GOSSIP_SHOW" then
+        if not C_GossipInfo then return end
+        for _, q in ipairs(try(C_GossipInfo.GetAvailableQuests) or {}) do
+            if q.questID then ids[q.questID] = true end
+            if q.title then titles[q.title] = true end
+        end
+        for _, q in ipairs(try(C_GossipInfo.GetActiveQuests) or {}) do
+            if q.isComplete then handIn = true end
+        end
+    else
+        for i = 1, (GetNumAvailableQuests and GetNumAvailableQuests() or 0) do
+            local title = GetAvailableTitle and GetAvailableTitle(i)
+            if title then titles[title] = true end
+            local _, _, _, _, id = try(GetAvailableQuestInfo, i)
+            if type(id) == "number" then ids[id] = true end
+        end
+        for i = 1, (GetNumActiveQuests and GetNumActiveQuests() or 0) do
+            local _, complete = GetActiveTitle(i)
+            if complete then handIn = true end
+        end
+    end
+    WF:SeeOffers(UnitName("npc"), ids, titles, handIn)
+end
+
 f:SetScript("OnEvent", WF.safe(function(_, event, ...)
     if event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
         trace(event .. " " .. table.concat({ tostringall(...) }, " "))
         return
+    end
+    if (event == "GOSSIP_SHOW" or event == "QUEST_GREETING") and WF.db then
+        local ok, err = pcall(offers, event)
+        if not ok then trace("offers: " .. tostring(err)) end
     end
     if not active() then
         trace(event .. " (automation off or Shift held)")
@@ -143,6 +179,14 @@ f:SetScript("OnEvent", WF.safe(function(_, event, ...)
                 toldElite[id] = true
                 local title = try(C_QuestLog.GetTitleForQuestID, id) or (GetTitleText and GetTitleText()) or "This"
                 WF:Print(tostring(title) .. " is an elite (group) quest, so it was not taken for you. Accept it yourself if you want it.")
+            end
+        elseif WF.leave and WF.leave[id] then
+            -- Left out of the route on purpose: the window stays open.
+            trace("  left to you: not part of the route " .. tostring(id))
+            if not toldElite[id] then
+                toldElite[id] = true
+                local title = try(C_QuestLog.GetTitleForQuestID, id) or (GetTitleText and GetTitleText()) or "This quest"
+                WF:Print(tostring(title) .. " is not part of the route (" .. tostring(WF.leave[id]) .. "), so it was not taken for you. Accept it yourself if you want it.")
             end
         else
             AcceptQuest()

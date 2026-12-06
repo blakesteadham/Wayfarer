@@ -120,6 +120,40 @@ cannot see roads, elites, or which hub a zone means you to reach first):
   an order, and say what was left out and why.
 - `scripts/rebuild.sh` applies the plans after regenerating.
 
+## Pick-ups an NPC does not offer
+
+The quest data does not know every condition a quest has (reputation above
+all), and a linear route cannot afford a step that can never finish.
+
+- `WF:SeeOffers` (called from `Auto.lua` at GOSSIP_SHOW and QUEST_GREETING,
+  automation on or off): the open quest giver's list is compared with the
+  pick-ups the current chapter expects from that NPC (matched by giver name
+  in `WF.Q`). One that is not offered is marked in `char.notOffered` on the
+  spot, all of that NPC's at once, and `NotYet` hides it. Nothing is judged
+  while the window holds a quest ready to hand in. Seen offered later, the
+  mark comes off and the automation takes it.
+- A set-aside pick-up is not come back for on level-up (it used to be: in a
+  linear route that is a ride back across the zone). It returns when the NPC
+  offers it, when a watched faction's standing rises a step
+  (`WF:StandingCheck`, UPDATE_FACTION, factions from `WF:WatchFaction` and
+  `WF:AddRepQuests`), or on Re-evaluate. The 20-second "stood at the NPC"
+  rule (`WF:Defer`) writes the same mark.
+- `WF:AddRepQuests(faction, standing, name, ids, strict)` holds quests until
+  a standing; `strict` holds them even if the client cannot report
+  reputation. Use it when it is known what a standing opens.
+- `WF:AddLeave({ [id] = "reason" })`: quests an NPC on the route offers that
+  the route leaves out. The automation does not take them.
+- What each quest giver offered, with the watched standings at the time, is
+  kept in `db.offers`; the live record carries the step number and the
+  standing. That saved file is the only source for what a standing unlocks:
+  read it before planning a reputation hub.
+- `tools/sim/snapenv.py SavedVariables/Wayfarer.lua Name` prints the
+  environment that makes `heretest.js` replay that character exactly as
+  saved (finished, held and ready quests, skips, level, position).
+- A plan step that changes number moves a player's skips onto other steps
+  (skips are `chapterKey:index`). Reword in place; to drop a step, cut it in
+  `Guides/Tuning.lua`; a real reorder needs a new chapter key (`WF:Rekey`).
+
 ## Elite quests
 
 An elite quest is a group quest and the route leaves it alone unless the

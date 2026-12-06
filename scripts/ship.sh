@@ -28,6 +28,7 @@ cp /home/claude/tools/qdb/*.py tools/qdb/ 2>/dev/null || true
 cp /home/claude/tools/qdb/*.txt tools/qdb/ 2>/dev/null || true
 mkdir -p tools/qdb/plans && cp /home/claude/tools/qdb/plans/*.py tools/qdb/plans/ 2>/dev/null || true
 cp /home/claude/tools/*.js tools/sim/ 2>/dev/null || true
+cp /home/claude/tools/*.py tools/sim/ 2>/dev/null || true
 git add -A
 if git diff --cached --quiet; then echo "nothing changed since the last push"; exit 0; fi
 git commit -q -m "Wayfarer $VER: $MSG
