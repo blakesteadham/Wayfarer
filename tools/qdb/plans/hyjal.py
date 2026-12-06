@@ -81,6 +81,20 @@
 #     Their work and hand-in steps further on only show for quests in the
 #     log. When the saved file shows what each furbolg offered at which
 #     standing (db.offers), write it here and order the section by it.
+#   * The Veteran of the Third War (Anywhere But Here) walks. The dataset has
+#     one point for him, as for nearly every NPC in this zone; the Icy Veins
+#     database lists a dozen along a line from 19.1, 61.3 to about 26.6,
+#     54.1. Blake stood at the single point and he was not there
+#     (2026-12-05). The step says so and gives the line. The other givers
+#     ahead were checked the same way (Kala'th, Marrosis, Renalard,
+#     Galvinquam, Shalla'kal, Jereman): one spot each in every source.
+#   * Sacred Refreshment: the gourd is filled at 41.5, 45.0, the waterfall by
+#     the old bridge (wow-pro's route lists the objective there), not beside
+#     Galvinquam. So his quest is taken on the way east, filled at the
+#     bridge and handed in on the way back.
+#   * Kits and Cats: the kittens' places are in kovarel.com's quest page
+#     (Solstice 38.5, 47.3; Brie around 41.9, 35.8; Whisperfur 26.8, 61.9).
+#     Each has a step where the route already passes.
 #   * Left out, with reasons:
 #       - bring-me crafted goods (Back to the Grind, Now We're Cooking,
 #         Itching for a Fixing, Threading a Solution, Leather for Inclement
@@ -240,7 +254,9 @@ PLAN = [
 
     # ===== 6. north: Elderwild, the Cradle, Mourning's Rest ================
     A(90865),
-    A(92100),
+    A(92100, text="Find the Veteran of the Third War, a ghost who walks the ridge north-east of Eluneth",
+      tip="He patrols and has no fixed spot: the arrow marks one point he passes. Ride the line he walks, from about "
+          "19, 61 past 21, 60 and 22, 56 to 26, 53, until you meet him."),
     only('A', [
         T(91881), T(91882, carried=True),
         A(92449), A(92591), A(96674), A(95027),
@@ -254,21 +270,34 @@ PLAN = [
     D(96550, at=(8.79, 46.47), text="Use the Embroidered Scabbard and hear the veteran out"),
     T(96550, tip="He offers two more quests here. Both end on other continents: leave them."),
     only('A', [T(96674)]),
-    # across to the bridge first: the Wild Gods' quests share Mourning's Rest with the camp's
+    # East to the old bridge first (the Wild Gods' quests share Mourning's
+    # Rest with the camp's), taking what lies on the way: Galvinquam's gourd
+    # is filled at the waterfall by the bridge, not beside him, and two of
+    # Shalla'kal's three kittens are near the bridge.
+    A(96979),
+    A(93615, tip="Three kittens to find: Solstice near the old bridge, Brie north of it by Johun's camp, Whisperfur at "
+                 "the west edge of the Deadwood chieftain's camp. The guide takes you past each."),
+    D(93615, at=(38.5, 47.3), obj="Solstice", text="Find the kitten Solstice"),
     T(96931, tip="Touch the Crow Effigy on the bridge and Jereman appears."),
     A(96939), A(96978), A(96964, carry=True),
+    D(96979, at=(41.5, 45.0), text="Fill Galvinquam's gourd at the waterfall by the old bridge"),
     only('A', [
         A(92015), D(92015, at=(43.91, 37.81), text="Drive the skunks away from Johun's equipment without killing them"), T(92015),
-        A(92014), D(92014, at=(40.5, 49.0), text="Collect 9 Rustleaf Fox Tails"), T(92014),
+        A(92014),
+    ]),
+    D(93615, at=(41.9, 35.8), obj="Brie", text="Find the kitten Brie",
+      tip="Seen between 41, 36 and 42.7, 34.5: a short way north-west of Johun's camp."),
+    only('A', [
+        D(92014, at=(40.5, 49.0), text="Collect 9 Rustleaf Fox Tails"), T(92014),
         A(96992),
     ]),
     A(96145, carry=True),
-    A(96979), D(96979, at=(32.89, 54.44), text="Fill the gourd at the waterfall just ahead of Galvinquam"), T(96979),
+    T(96979),
     A(96991, carry=True),
-    A(93615, carry=True, tip="Her kittens are somewhere in the wilds around the Cradle. The data has no position for them: "
-                              "pick them up if you come across them, and do not go looking."),
-    T(96978), A(93617), D(93617), T(93617),
+    # the stags and Johun's nails and brackets are in the same burned buildings: one trip
+    T(96978), A(93617), D(93617),
     only('A', [D(96992)]),
+    T(93617),
     T(96939), A(96957), A(92317, carry=True),
     only('A', [A(90702)]),
     only('A', [D(92449), D(90702),
@@ -283,9 +312,12 @@ PLAN = [
     D(95108, at=(28.5, 57.5), text="Kill 2 Deadwood Death Mystics and destroy 2 Deadwood Cauldrons"),
     D(93830, at=(30.5, 60.5), text="Fill the waterskin at the pond outside the Deadwood den",
       tip="The data has no exact spot for the pond: look for water by the way in to the chieftain's camp."),
+    D(93615, at=(26.8, 61.9), obj="Whisperfur", text="Find the kitten Whisperfur",
+      tip="At the west edge of the Deadwood chieftain's camp. Chieftain Deeproar (58) is close by."),
     A(91698), D(91698), T(91698),
     A(91696), D(91696, at=(31.5, 58.62), text="Escort the Barkskin Matriarch out of the den",
                tip="An escort. Clear the camp around the cage before you open it."),
+    T(93615),
     only('A', [
         T(92449), T(92591), T(90702),
         A(90750), T(90750), A(95218), T(95218), A(94832),
