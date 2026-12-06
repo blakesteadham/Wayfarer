@@ -39,6 +39,16 @@
 #   * Sunderbark does not stand in the field: The Dying Ancients has you
 #     strike the Corrupted Tree by the corrupted pool (63.2, 74.1; quest text
 #     and the top Wowhead comment on quest 92959) and he comes to you.
+#   * Meet the Elders has two objectives the dataset does not list ("Elder
+#     Pinespeaker met", "Elder Mistpaw met": Wowhead quest 91697, whose top
+#     comment puts both at the campfire, 21.7, 79.2). Without a step for
+#     them its hand-in stayed hidden and the route moved on to the next
+#     pick-up.
+#   * The order here is the order you get. The addon no longer brings a
+#     nearby pick-up or hand-in forward (2026-12-05: standing at Brerufa it
+#     showed the burrow's pick-ups, and the Barkskin attack you until her
+#     quest is handed in). So every hub's pick-ups must be listed where you
+#     want them taken.
 #   * Left out, with reasons:
 #       - bring-me crafted goods (Back to the Grind, Now We're Cooking,
 #         Itching for a Fixing, Threading a Solution, Leather for Inclement
@@ -165,7 +175,9 @@ PLAN = [
     A(92111), A(93925, carry=True, tip="Wants 8 Deadwood Tribal Beads, which the Deadwood furbolgs drop."),
     T(92111),
     A(93831), D(93831), T(93831),
-    A(91697), T(91697),
+    A(91697),
+    D(91697, at=(21.7, 79.2), text="Speak with Elder Pinespeaker and Elder Mistpaw at the campfire inside the burrow"),
+    T(91697),
     A(93826), A(93832), A(95107), A(94504, carry=True),
     A(95108), A(93833, carry=True),
     A(93828), A(93830),

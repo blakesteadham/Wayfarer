@@ -85,8 +85,17 @@ late pick-ups for the chapters it covers.
     python3 tools/qdb/resequence.py data/forever.json addon/Wayfarer/Guides/Gen_Alliance.lua --from 53.5
 
 Applied to every zone chapter of both factions, levels 1 to 60 (2026-12-02).
-The engine has the same rule live (`WF:NearbyFirst`): pick-ups, ready
-hand-ins and flight paths a short walk away come before a trip.
+The engine itself does no such thing any more. Inside a chapter the route is
+strictly in order: the first step not yet done, wherever the player stands
+(Blake, 2026-12-05). `WF:NearbyFirst` (a pick-up, ready hand-in or flight
+path within 150 yards came first) and `WF:HereFirst` (a ready hand-in in the
+zone you stood in came first) are gone: the first one showed a Hostile player
+the pick-ups inside Barkskin Burrow ahead of the quest that makes its
+furbolgs stop attacking. Do not bring either back. Where the player stands
+still decides which chapter is current (see `Refresh`), and nothing else.
+`tools/sim/lineartest.js` holds the line. So the order in a chapter has to
+be right as written: the resequencer above for generated chapters, the plan
+for hand-planned ones.
 
 ## Hand-planned chapters
 

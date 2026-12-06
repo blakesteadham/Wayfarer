@@ -23,7 +23,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.28.0"
+WF.version = "0.29.0"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))
@@ -1524,13 +1524,16 @@ function WF:Refresh()
                         break
                     end
                 end
-                if self.step then
-                    local ok, j = pcall(self.NearbyFirst, self, g, self.stepIndex)
-                    if ok and j then self.stepIndex, self.step = j, g.steps[j] end
-                    ok, j = pcall(self.HereFirst, self, g, self.stepIndex)
-                    if ok and j then self.stepIndex, self.step = j, g.steps[j] end
-                    return g
-                end
+                -- Inside a chapter the route is strictly in order: the first step
+                -- not yet done, wherever you happen to be standing. (Blake,
+                -- 2026-12-05: "a linear guide where it just guides me through
+                -- regardless of where i am". Two rules used to jump the queue,
+                -- a pick-up or hand-in within 150 yards and a ready hand-in in
+                -- the zone you stood in; the first one walked him, Hostile,
+                -- into Barkskin Burrow ahead of the quest that makes its
+                -- furbolgs stop attacking.) Where you stand still decides
+                -- which chapter you are in, further down.
+                if self.step then return g end
             end
         end
         local function front(g)
@@ -1896,67 +1899,6 @@ local function stepWorld(self, st)
     local map = st.zone and st.x and self:ZoneID(st.zone)
     if not map then return nil end
     return self:ToWorld(map, st.x / 100, st.y / 100)
-end
-
--- Where you stand counts inside a chapter too. The steps are in a planned
--- order, but you can arrive part-way through it or at the other end of the
--- zone. If the step that is next in line is a trip away while a quest you can
--- take, a hand-in that is ready or a flight path is a short walk from you,
--- that comes first: empty the place you are in before travelling.
--- Only pick-ups, ready hand-ins and flight paths jump the queue; work on
--- quests stays in its planned order.
-function WF:NearbyFirst(g, i0)
-    if not g.gen or g.dungeon or self.posApprox or self.db.nearFirst == false then return nil end
-    local c0, n0, w0 = stepWorld(self, g.steps[i0])
-    if not c0 then return nil end
-    local pc, pn, pw = self:PlayerWorldFor(c0)
-    if not pc or self.posApprox then return nil end
-    local d0 = (pc == c0) and math.sqrt((n0 - pn) ^ 2 + (w0 - pw) ^ 2) or math.huge
-    if d0 <= 150 then return nil end
-    local best, bestD
-    for j = i0 + 1, #g.steps do
-        local st = g.steps[j]
-        local t = st.t
-        if (t == "accept" or t == "turnin" or t == "fp") and not st.after and not self:IsDone(g, j) then
-            local ok = true
-            if t == "turnin" then
-                local id = self:QID(st)
-                ok = id and inLog(id) and ready(id) or false
-            elseif t == "accept" then
-                ok = not self:NotYet(g, j) and self:QuestFits(st.q)
-            end
-            if ok then
-                local c, n, w = stepWorld(self, st)
-                if c == pc then
-                    local d = math.sqrt((n - pn) ^ 2 + (w - pw) ^ 2)
-                    if d <= 150 and (not bestD or d < bestD) then best, bestD = j, d end
-                end
-            end
-        end
-    end
-    if best and d0 - bestD > 120 then return best end
-    return nil
-end
-
--- Never leave a zone with a finished quest still to hand in there. If the
--- step in line is in some other zone while this chapter has a hand-in that
--- is ready in the zone you are standing in, that hand-in comes first,
--- however far across the zone it is. (Blake: landed in Ratchet to hand in
--- to Islen Waterseer and was told to fly straight back to Felwood.)
-function WF:HereFirst(g, i0)
-    if not g.gen or g.dungeon then return nil end
-    local zone = GetRealZoneText and GetRealZoneText() or ""
-    local st0 = g.steps[i0]
-    if zone == "" or not st0.zone or st0.zone == zone then return nil end
-    if UnitOnTaxi and UnitOnTaxi("player") then return nil end
-    for j = 1, #g.steps do
-        local st = g.steps[j]
-        if j ~= i0 and st.t == "turnin" and st.zone == zone and not st.after then
-            local id = self:QID(st)
-            if id and inLog(id) and ready(id) and not self:IsDone(g, j) then return j end
-        end
-    end
-    return nil
 end
 
 -- Do you already have the flight path this step is for?

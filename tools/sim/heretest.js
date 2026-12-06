@@ -11,7 +11,7 @@ const set = (k, v) => { lua.lua_pushstring(L, to_luastring(v)); lua.lua_setgloba
 files.forEach((f, i) => set('SRC' + i, fs.readFileSync(W + f, 'utf8')));
 set('FILES', files.join(','));
 set('P_RACE', race); set('P_CLASS', cls); set('P_FACTION', faction); set('P_LEVEL', startLevel || '1'); set('RUN', process.env.RUN || ''); set('LEFT', process.env.LEFT || ''); set('PIN', process.env.PIN || ''); set('NAME', process.env.NAME || ''); set('VERBOSE', verbose || '');
-set('SUB', process.env.HERE || ''); set('ZONES', process.env.ZONES || ''); set('ACCEPT', process.env.ACCEPT || ''); set('LOGCAP', process.env.LOGCAP || '25'); set('OBJS', process.env.OBJS || ''); set('GROUP', process.env.GROUP || ''); set('HINTS', process.env.HINTS || ''); set('TAGELITE', process.env.TAGELITE || ''); set('NOADOPT', process.env.NOADOPT || ''); set('UNPIN', process.env.UNPIN || ''); set('READYQ', process.env.READYQ || ''); set('MANUAL', process.env.MANUAL || ''); set('DONEQ', process.env.DONEQ || ''); set('LOGQ', process.env.LOGQ || '');
+set('SUB', process.env.HERE || ''); set('ZONES', process.env.ZONES || ''); set('ACCEPT', process.env.ACCEPT || ''); set('LOGCAP', process.env.LOGCAP || '25'); set('OBJS', process.env.OBJS || ''); set('GROUP', process.env.GROUP || ''); set('POS', process.env.POS || ''); set('REP', process.env.REP || ''); set('DUMPKEY', process.env.DUMPKEY || ''); set('DUMPFROM', process.env.DUMPFROM || '1'); set('DUMPTO', process.env.DUMPTO || '9999'); set('HINTS', process.env.HINTS || ''); set('TAGELITE', process.env.TAGELITE || ''); set('NOADOPT', process.env.NOADOPT || ''); set('UNPIN', process.env.UNPIN || ''); set('READYQ', process.env.READYQ || ''); set('MANUAL', process.env.MANUAL || ''); set('DONEQ', process.env.DONEQ || ''); set('LOGQ', process.env.LOGQ || '');
 const src = `
 unpack = unpack or table.unpack
 loadstring = loadstring or load
@@ -60,6 +60,11 @@ WF.safe = function(fn) return fn end
 WayfarerDB = { chars = {}, idFix = {}, log = {}, skipGrey = true, looseEnds = false }
 WF.db = WayfarerDB
 if GROUP ~= "" then WayfarerDB.groupQuests = true end
+if REP ~= "" then
+  local rep = {}
+  for f, r in REP:gmatch("(%d+):(%d+)") do rep[tonumber(f)] = tonumber(r) end
+  C_Reputation = { GetFactionDataByID = function(f) return rep[f] and { reaction = rep[f] } or nil end }
+end
 if TAGELITE ~= "" then
   local tags = {}
   for q in TAGELITE:gmatch("%d+") do tags[tonumber(q)] = true end
@@ -70,6 +75,14 @@ WF.char = { manual = WF.manual, pin = PIN ~= '' and PIN or nil }
 function WF:BuildLooseEnds() return {} end
 function WF:ZoneID(name) return name and tonumber((name:gsub("Area", ""))) end
 function WF:ToWorld(map, x, y) return map, x * 1000, y * 1000 end
+if POS ~= "" then
+  -- stand at a map position (percent) in the zone given by ZONES; the zone is sized like Mount Hyjal
+  local px, py = POS:match("([%d.]+),([%d.]+)")
+  px, py = tonumber(px), tonumber(py)
+  local zmap = tonumber(ZONES:match("%d+"))
+  function WF:ToWorld(map, x, y) return map, x * 3450, y * 2300 end
+  function WF:PlayerWorldFor(c) return zmap, px / 100 * 3450, py / 100 * 2300 end
+end
 function WF:PlayerZonePos() return nil end
 function WF:Print() end
 local Q = WF.Q
@@ -154,6 +167,18 @@ do
   WF.Print = keep
   if not ok then out("notice ERROR: " .. tostring(err) .. "\\n") end
   for _, m in ipairs(said) do out("chat at login: " .. m .. "\\n") end
+end
+if DUMPKEY ~= "" then
+  for _, g in ipairs(WF.chapters) do
+    if g.key == DUMPKEY then
+      out("DUMP " .. g.key .. " " .. tostring(g.title) .. " steps " .. #g.steps .. "\\n")
+      for i = tonumber(DUMPFROM), math.min(#g.steps, tonumber(DUMPTO)) do
+        local st = g.steps[i]
+        out(string.format("  %3d %-7s %-7s %s %s,%s  %s%s%s%s\\n", i, tostring(st.t), tostring(st.q or ""), tostring(st.zone or ""), tostring(st.x or ""), tostring(st.y or ""),
+          tostring(st.text or st.name or ""):sub(1, 90), st.opt and " [opt]" or "", st.elite and " [elite]" or "", WF:IsDone(g, i) and " (done)" or ""))
+      end
+    end
+  end
 end
 out("chapters with something to do, in order:\\n")
 for _, g in ipairs(WF.chapters) do

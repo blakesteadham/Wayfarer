@@ -4657,6 +4657,7 @@ WF:AddGuide({
         S("do", 93831, 616, 29.79, 77.35, "Collect Bear Berries from Bear Berries", nil, "a10"),
         S("turnin", 93831, 616, 21.08, 80.19, "Talk to Osi Mistpaw"),
         S("accept", 91697, 616, 21.08, 80.19, "Talk to Osi Mistpaw"),
+        S("do", 91697, 616, 21.7, 79.2, "Speak with Elder Pinespeaker and Elder Mistpaw at the campfire inside the burrow", nil, "a10"),
         S("turnin", 91697, 616, 21.77, 78.98, "Talk to Elder Mistpaw"),
         S("accept", 93826, 616, 21.77, 78.98, "Talk to Elder Mistpaw"),
         S("accept", 93832, 616, 21.77, 78.98, "Talk to Elder Mistpaw"),
