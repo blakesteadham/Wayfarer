@@ -902,13 +902,15 @@ end
 ---------------------------------------------------------------------------
 local taxiMark, taxiSaid
 
+local taxiWhy
 local function taxiDest()
     local map = (GetTaxiMapID and try(GetTaxiMapID)) or (C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player"))
     local nodes = map and C_TaxiMap and C_TaxiMap.GetAllTaxiNodes and try(C_TaxiMap.GetAllTaxiNodes, map)
-    if type(nodes) ~= "table" then return nil end
+    if type(nodes) ~= "table" then taxiWhy = "no flight nodes for map " .. tostring(map) return nil end
+    taxiWhy = "map " .. tostring(map) .. ", " .. #nodes .. " nodes"
     local route = WF:Route()
     local goal = route and route[#route]
-    if not goal then return nil end
+    if not goal then taxiWhy = taxiWhy .. "; no step to head for" return nil end
     local gc, gn, gw = WF:ToWorld(goal[1], goal[2], goal[3])
     local land = WF.travel and WF.travel.land
     local tc, tn, tw = gc, gn, gw
@@ -928,13 +930,14 @@ local function taxiDest()
             end
         end
     end
-    if not best then return nil end
+    if not best then taxiWhy = taxiWhy .. "; no reachable flight master on the goal's continent" return nil end
+    taxiWhy = taxiWhy .. "; best " .. tostring(best.name) .. " (" .. math.floor(bestD) .. " yd from the goal)"
     -- No landing chosen by the route: only worth it if it gets you much closer.
     if not (land and land.c) then
         local pc, pn, pw = WF:PlayerWorld()
         if not pc or pc ~= tc then return nil end
         local walk = sqrt((pn - tn) ^ 2 + (pw - tw) ^ 2)
-        if bestD > walk * 0.6 or walk - bestD < 400 then return nil end
+        if bestD > walk * 0.6 or walk - bestD < 400 then taxiWhy = taxiWhy .. "; walking is as good" return nil end
     end
     return best
 end
@@ -951,6 +954,8 @@ local function taxiPin(node)
     end
     local b = node.slotIndex and _G["TaxiButton" .. node.slotIndex]
     if b and b:IsVisible() then return b end
+    taxiWhy = taxiWhy .. "; no pin found (FlightMapFrame " .. tostring(FlightMapFrame and FlightMapFrame:IsShown())
+        .. ", TaxiFrame " .. tostring(TaxiFrame and TaxiFrame:IsShown()) .. ", slot " .. tostring(node.slotIndex) .. ")"
     return nil
 end
 
@@ -984,17 +989,20 @@ function WF:TaxiPointer(open)
     end
     taxiSaid = nil
     local tries = 0
+    local function note()
+        if self.db then self.db.taxiNote = date("%m-%d %H:%M:%S") .. " " .. tostring(taxiWhy) end
+    end
     local function place()
         tries = tries + 1
         local node = taxiDest()
-        if not node then return end
+        if not node then note() return end
         if not taxiSaid then
             taxiSaid = true
             self:Print("Fly to " .. tostring(node.name) .. ".")
         end
         local pin = taxiPin(node)
         if not pin then
-            if tries < 5 and C_Timer then C_Timer.After(0.2, place) end
+            if tries < 5 and C_Timer then C_Timer.After(0.2, place) else note() end
             return
         end
         local m = markFrame()
@@ -1004,6 +1012,8 @@ function WF:TaxiPointer(open)
         m:ClearAllPoints()
         m:SetPoint("BOTTOM", pin, "TOP", 0, 2)
         m:Show()
+        taxiWhy = taxiWhy .. "; arrow shown"
+        note()
     end
     if C_Timer then C_Timer.After(0.1, place) else place() end
 end
