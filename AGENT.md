@@ -177,3 +177,29 @@ takes the part that is a fight and reports the rows it cannot settle),
 `--write ADDON` puts them in `Tuning.lua`, and it lists every chapter that
 picks an elite quest up. `handplan.py` marks listed quests by itself. When a
 new zone is planned, add its elite quests to the list first.
+
+## The Tier 0.5 chain (level 60)
+
+`Guides/Tier05.lua` is written by `tools/qdb/tier05.py` (do not edit it by
+hand): the Dungeon Set 2 chain, one chapter per faction, every class.
+Sources: warcrafttavern.com/forever/guides/dungeon-set-2-quests/ (steps, class
+groups for the amulet bosses and components) and the QuestieDB Forever data
+(IDs, positions); dungeon entrances from QuestieDB's Forever dungeons.lua.
+
+* `pinOnly = true`: never part of the leveling route. The player turns it on in
+  the chapter picker; when it is finished the automatic route picks up again.
+* `group = true`: its elite quests (A Shifty Merchant, Alcaz Island) are in
+  the route and taken by the automation even without "I have a group".
+* A quest with a version per class carries every version's ID (`qs`, classic
+  ID first, then the Forever one); `WF:QID` returns whichever you hold or have
+  handed in. Where the data has no version for a class (Alliance shamans and
+  Horde paladins on two of them) the step uses the title (`name`).
+* The four pick-ups whose reward is a set piece (An Earnest Proposition, Just
+  Compensation, Anthion's Parting Words, Saving the Best for Last) are listed
+  with `WF:AddChoose`: the automation never accepts them, the player picks the
+  spec version.
+* Steps inside a dungeon or Blackrock Mountain point at the way in and carry
+  `indoors`: once inside, there is no arrow, and `WF:Elsewhere` ignores them
+  (Bodley's spot is only the way in).
+* Test: `PIN=T05-A node t05test.js Dwarf WARRIOR Alliance 60 v`
+  (`VARIANT=forever` takes the Forever version of each class quest).

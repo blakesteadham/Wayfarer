@@ -64,6 +64,8 @@ local function gossip()
                     note("  skip available " .. id .. " (elite quest, no group)")
                 elseif WF.leave and WF.leave[id] then
                     note("  skip available " .. id .. " (left out of the route)")
+                elseif WF.choose and WF.choose[id] then
+                    note("  skip available " .. id .. " (a version you choose yourself)")
                 elseif triedAccept[id] and not inLog(id) then
                     note("  skip available " .. id .. " (already tried, not accepted)")
                 else
@@ -89,7 +91,7 @@ local function greeting()
     for i = 1, (GetNumAvailableQuests and GetNumAvailableQuests() or 0) do
         local trivial, _, repeatable, _, qid = try(GetAvailableQuestInfo, i)
         local title = GetAvailableTitle and GetAvailableTitle(i) or i
-        local left = type(qid) == "number" and ((WF.leave and WF.leave[qid]) or WF:LeaveElite(qid))
+        local left = type(qid) == "number" and ((WF.leave and WF.leave[qid]) or (WF.choose and WF.choose[qid]) or WF:LeaveElite(qid))
         if not trivial and not repeatable and not left and not triedAccept[title] then
             triedAccept[title] = true
             SelectAvailableQuest(i)
@@ -179,6 +181,14 @@ f:SetScript("OnEvent", WF.safe(function(_, event, ...)
                 toldElite[id] = true
                 local title = try(C_QuestLog.GetTitleForQuestID, id) or (GetTitleText and GetTitleText()) or "This"
                 WF:Print(tostring(title) .. " is an elite (group) quest, so it was not taken for you. Accept it yourself if you want it.")
+            end
+        elseif WF.choose and WF.choose[id] then
+            -- One of several versions (a Tier 0.5 piece per spec): yours to pick.
+            trace("  left to you: a version you choose " .. tostring(id))
+            if not toldElite[id] then
+                toldElite[id] = true
+                local title = try(C_QuestLog.GetTitleForQuestID, id) or (GetTitleText and GetTitleText()) or "This quest"
+                WF:Print(tostring(title) .. " comes in a version for each spec, so it was not accepted for you. Read the reward and accept the one you want.")
             end
         elseif WF.leave and WF.leave[id] then
             -- Left out of the route on purpose: the window stays open.

@@ -23,7 +23,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.30.1"
+WF.version = "0.31.0"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))
@@ -282,6 +282,13 @@ end
 -- notq lists IDs, or keys of other steps, that share the title but are a
 -- different part of the chain.
 function WF:QID(step)
+    -- One quest in several versions (a class or spec version each, as in the
+    -- Tier 0.5 chain): whichever of them you hold or have handed in is it.
+    if step.qs then
+        for _, id in ipairs(step.qs) do
+            if inLog(id) or turnedIn(id) then return id end
+        end
+    end
     if step.exact then return step.q end -- generated steps: the ID is the fact
     local k = step.q or (step.key and ("k:" .. step.key)) or (step.name and ("n:" .. step.name))
     if not k then return nil end
@@ -909,6 +916,9 @@ function WF:PickGuide()
         -- A chapter you chose in the settings is always in, whatever your level.
         g.pinned = pin ~= nil and g.key == pin
         if g.pinned then raceOK, levelOK = true, true end
+        -- A chapter that is not part of leveling (the Tier 0.5 chain) is
+        -- only ever on when you choose it in the chapter picker.
+        if g.pinOnly and not g.pinned then levelOK = false end
         if g.faction == faction and raceOK and charOK and levelOK then
             applyClass(g, class)
             applyData(self, g)
@@ -1034,6 +1044,14 @@ function WF:AddLeave(list)
     for id, why in pairs(list) do self.leave[id] = why end
 end
 
+-- Quests that come in versions you choose between (a Tier 0.5 piece for
+-- each spec): the route sends you there, but the automation never accepts
+-- one for you, so you take the version you want.
+function WF:AddChoose(ids)
+    self.choose = self.choose or {}
+    for _, id in ipairs(ids) do self.choose[id] = true end
+end
+
 local eliteTag = {}
 function WF:GameElite(id)
     if type(id) ~= "number" or id == 0 then return false end
@@ -1078,7 +1096,9 @@ end
 -- Is this step part of an elite quest? (Never inside a dungeon chapter:
 -- everything there is group work and you chose to run it.)
 function WF:EliteQuest(g, step)
-    if not (g and step) or g.dungeon or step.dungeon then return false end
+    -- A chapter of group content you chose yourself (the Tier 0.5 chain):
+    -- its elite parts are the point of it, not something to leave out.
+    if not (g and step) or g.dungeon or g.group or step.dungeon then return false end
     if step.elite then return true end
     local q = step.q
     if not q then return false end
@@ -1097,6 +1117,7 @@ end
 
 -- Should the automation keep its hands off this quest when an NPC offers it?
 function WF:LeaveElite(id)
+    if self.guide and self.guide.group then return false end
     return not (self.db and self.db.groupQuests) and self:EliteID(id) or false
 end
 
@@ -1961,7 +1982,8 @@ function WF:Elsewhere(id, kind)
     local known, here = false, false
     for _, g in ipairs(self.chapters or {}) do
         for _, st in ipairs(g.steps) do
-            if st.t == kind and st.zone and st.x and self:QID(st) == id then
+            -- (Not a step whose spot is only the way in: the NPC is inside.)
+            if st.t == kind and st.zone and st.x and not st.indoors and self:QID(st) == id then
                 local map = self:ZoneID(st.zone)
                 local c, n, w = self:ToWorld(map, st.x / 100, st.y / 100)
                 if c then
@@ -2156,6 +2178,13 @@ function WF:Route()
         return routeCache.pts
     end
     local pts, final
+    -- A step inside a dungeon or Blackrock Mountain points at the way in.
+    -- Once you are in there, that spot is behind you: no arrow, the text says
+    -- where to go.
+    if s and s.indoors and (IsInInstance() or (GetRealZoneText and GetRealZoneText() == s.indoors)) then
+        routeCache.s, routeCache.vi, routeCache.free, routeCache.t, routeCache.pts = s, self.viaIndex, nil, now, nil
+        return nil
+    end
     if s then
         local map = s.zone and self:ZoneID(s.zone)
         -- The data sometimes knows only one of a quest's objectives. When
