@@ -989,20 +989,23 @@ function WF:TaxiPointer(open)
     end
     taxiSaid = nil
     local tries = 0
-    local function note()
+    local function note(failed)
         if self.db then self.db.taxiNote = date("%m-%d %H:%M:%S") .. " " .. tostring(taxiWhy) end
+        -- Say it in chat too: on a device whose saved files can't be read,
+        -- this is the only way to see why there was no arrow.
+        if failed then self:Print("No flight suggested: " .. tostring(taxiWhy) .. ".") end
     end
     local function place()
         tries = tries + 1
         local node = taxiDest()
-        if not node then note() return end
+        if not node then note(true) return end
         if not taxiSaid then
             taxiSaid = true
             self:Print("Fly to " .. tostring(node.name) .. ".")
         end
         local pin = taxiPin(node)
         if not pin then
-            if tries < 5 and C_Timer then C_Timer.After(0.2, place) else note() end
+            if tries < 5 and C_Timer then C_Timer.After(0.2, place) else note(true) end
             return
         end
         local m = markFrame()
