@@ -33,7 +33,7 @@ git add -A
 if git diff --cached --quiet; then echo "nothing changed since the last push"; exit 0; fi
 git commit -q -m "Wayfarer $VER: $MSG
 
-Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01P7vJpiBNN9e7dVyadmRKyy"
 git push -q origin main
 echo "pushed $VER ($(git rev-parse --short HEAD))"

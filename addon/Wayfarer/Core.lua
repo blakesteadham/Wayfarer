@@ -23,7 +23,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.31.0"
+WF.version = "0.32.0"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))
@@ -2527,6 +2527,7 @@ pcall(ev.RegisterEvent, ev, "ZONE_CHANGED_INDOORS")
 pcall(ev.RegisterEvent, ev, "SUPER_TRACKING_CHANGED")
 pcall(ev.RegisterEvent, ev, "QUEST_WATCH_LIST_CHANGED")
 pcall(ev.RegisterEvent, ev, "TAXIMAP_OPENED")
+pcall(ev.RegisterEvent, ev, "TAXIMAP_CLOSED")
 pcall(ev.RegisterEvent, ev, "ADDON_ACTION_BLOCKED")
 pcall(ev.RegisterEvent, ev, "ADDON_ACTION_FORBIDDEN")
 pcall(ev.RegisterEvent, ev, "HEARTHSTONE_BOUND")
@@ -2590,7 +2591,15 @@ ev:SetScript("OnEvent", WF.safe(function(_, event, ...)
         end
         return
     end
-    if event == "TAXIMAP_OPENED" then WF:ReadTaxiMap() return end
+    if event == "TAXIMAP_OPENED" then
+        WF:ReadTaxiMap()
+        if WF.TaxiPointer then WF.safe(WF.TaxiPointer)(WF, true) end
+        return
+    end
+    if event == "TAXIMAP_CLOSED" then
+        if WF.TaxiPointer then WF.safe(WF.TaxiPointer)(WF, false) end
+        return
+    end
     if event == "UPDATE_FACTION" then WF.safe(WF.StandingCheck)(WF) return end
     if event == "HEARTHSTONE_BOUND" then WF:MarkService("inn", 60) return end
     if event == "UI_INFO_MESSAGE" then

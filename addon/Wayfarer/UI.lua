@@ -891,3 +891,119 @@ function WF:ShowExport()
     f.box:HighlightText()
     f:Show()
 end
+
+---------------------------------------------------------------------------
+-- Flight map: an arrow over the flight master to fly to.
+-- The landing the route chose (WF:Travel) if there is one; otherwise the
+-- flight master nearest the step you are heading for, when flying there
+-- saves real ground. Works with the classic flight map (TaxiButtonN) and the
+-- newer one (FlightMapFrame pins); either way the destination is also said
+-- in chat, in case the pin cannot be found.
+---------------------------------------------------------------------------
+local taxiMark, taxiSaid
+
+local function taxiDest()
+    local map = (GetTaxiMapID and try(GetTaxiMapID)) or (C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player"))
+    local nodes = map and C_TaxiMap and C_TaxiMap.GetAllTaxiNodes and try(C_TaxiMap.GetAllTaxiNodes, map)
+    if type(nodes) ~= "table" then return nil end
+    local route = WF:Route()
+    local goal = route and route[#route]
+    if not goal then return nil end
+    local gc, gn, gw = WF:ToWorld(goal[1], goal[2], goal[3])
+    local land = WF.travel and WF.travel.land
+    local tc, tn, tw = gc, gn, gw
+    if land and land.c then tc, tn, tw = land.c, land.n, land.w end
+    if not tc then return nil end
+    local states = Enum and Enum.FlightPathState
+    local current = states and states.Current or 0
+    local unreachable = states and states.Unreachable or 2
+    local best, bestD
+    for _, node in ipairs(nodes) do
+        if node.state ~= current and node.state ~= unreachable and node.position then
+            local x, y = node.position:GetXY()
+            local c, n, w = WF:ToWorld(map, x, y)
+            if c == tc then
+                local d = sqrt((n - tn) ^ 2 + (w - tw) ^ 2)
+                if not bestD or d < bestD then best, bestD = node, d end
+            end
+        end
+    end
+    if not best then return nil end
+    -- No landing chosen by the route: only worth it if it gets you much closer.
+    if not (land and land.c) then
+        local pc, pn, pw = WF:PlayerWorld()
+        if not pc or pc ~= tc then return nil end
+        local walk = sqrt((pn - tn) ^ 2 + (pw - tw) ^ 2)
+        if bestD > walk * 0.6 or walk - bestD < 400 then return nil end
+    end
+    return best
+end
+
+local function taxiPin(node)
+    if FlightMapFrame and FlightMapFrame:IsShown() and FlightMapFrame.EnumeratePinsByTemplate then
+        local ok, it = pcall(FlightMapFrame.EnumeratePinsByTemplate, FlightMapFrame, "FlightMap_FlightPointPinTemplate")
+        if ok and it then
+            for pin in it do
+                local d = pin.taxiNodeData
+                if d and (d.nodeID == node.nodeID or (d.slotIndex and d.slotIndex == node.slotIndex)) then return pin end
+            end
+        end
+    end
+    local b = node.slotIndex and _G["TaxiButton" .. node.slotIndex]
+    if b and b:IsVisible() then return b end
+    return nil
+end
+
+local function markFrame()
+    if taxiMark then return taxiMark end
+    local m = CreateFrame("Frame", nil, UIParent)
+    m:SetSize(40, 40)
+    m:SetFrameStrata("TOOLTIP")
+    m.tex = m:CreateTexture(nil, "ARTWORK")
+    m.tex:SetAllPoints()
+    m.tex:SetTexture(ARROW_TEX)
+    m.ball = m:CreateTexture(nil, "OVERLAY")
+    m.shadow = m:CreateTexture(nil, "BORDER")
+    m.label = m:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    m.label:SetPoint("BOTTOM", m, "TOP", 0, 0)
+    m:SetScript("OnUpdate", function(self)
+        if not (self.pin and self.pin:IsVisible()) then self:Hide() return end
+        local bob = math.abs(math.sin(GetTime() * 5)) * 6
+        self:ClearAllPoints()
+        self:SetPoint("BOTTOM", self.pin, "TOP", 0, 2 + bob)
+    end)
+    m:Hide()
+    taxiMark = m
+    return m
+end
+
+function WF:TaxiPointer(open)
+    if not open then
+        if taxiMark then taxiMark:Hide() end
+        return
+    end
+    taxiSaid = nil
+    local tries = 0
+    local function place()
+        tries = tries + 1
+        local node = taxiDest()
+        if not node then return end
+        if not taxiSaid then
+            taxiSaid = true
+            self:Print("Fly to " .. tostring(node.name) .. ".")
+        end
+        local pin = taxiPin(node)
+        if not pin then
+            if tries < 5 and C_Timer then C_Timer.After(0.2, place) end
+            return
+        end
+        local m = markFrame()
+        m.pin = pin
+        drawArrow(m, pi, 0.3, 1, 0.3)   -- pointing down at the flight master
+        m.label:SetText("Fly here")
+        m:ClearAllPoints()
+        m:SetPoint("BOTTOM", pin, "TOP", 0, 2)
+        m:Show()
+    end
+    if C_Timer then C_Timer.After(0.1, place) else place() end
+end
