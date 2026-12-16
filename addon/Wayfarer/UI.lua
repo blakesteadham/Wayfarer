@@ -41,7 +41,7 @@ local function drawBall(holder, r, g, b, bounce)
     holder.bounce = bounce
 end
 
-local verbs = { accept = "Accept", turnin = "Turn in", ["do"] = "Quest", ["goto"] = "Travel", note = "Note", level = "Level",
+local verbs = { accept = "Accept", turnin = "Turn in", ["do"] = "Quest", ["goto"] = "Travel", note = "Note", level = "Level", farm = "Farm",
     fp = "Flight path", home = "Inn" }
 
 function WF:UpdateText()
@@ -396,7 +396,8 @@ local function onUpdate(f, elapsed)
 
     -- Prefer a path over ground that is known to be walkable; otherwise go
     -- straight (through any door checkpoint) and keep learning.
-    local path = WF.db.pathing == true and WF.Nav:Path(pc, pn, pw, gn, gw) or nil
+    local onLoop = first and first.loop
+    local path = not onLoop and WF.db.pathing == true and WF.Nav:Path(pc, pn, pw, gn, gw) or nil
     local tn, tw, via, shown
     if path then
         tn, tw = WF.Nav:Aim(path, pn, pw)
@@ -406,7 +407,9 @@ local function onUpdate(f, elapsed)
         local _, fn, fw = WF:ToWorld(first[1], first[2], first[3])
         tn, tw, via = fn, fw, first.via
         shown = sqrt((tn - pn) ^ 2 + (tw - pw) ^ 2)
-        WF.draw = WF.Nav:Straight(route, pc, pn, pw)
+        -- A gathering loop: the whole line on the minimap, not just the
+        -- bit to the point the arrow aims at.
+        WF.draw = (onLoop and WF.guide and WF:LoopDots(WF.guide)) or WF.Nav:Straight(route, pc, pn, pw)
     end
 
     local navNow = path ~= nil
@@ -418,7 +421,13 @@ local function onUpdate(f, elapsed)
 
     local dn, dw = tn - pn, tw - pw
     local dist = sqrt(dn * dn + dw * dw)
-    f.dist:SetText(string.format("%d yd", shown))
+    local li = onLoop and WF.loopInfo
+    if li then
+        -- On a gathering loop: how far round you are, or how far off the line.
+        f.dist:SetText(li.off > 40 and string.format("%d yd to line", math.floor(li.off)) or string.format("lap %d%%", math.floor(li.frac * 100)))
+    else
+        f.dist:SetText(string.format("%d yd", shown))
+    end
 
     if via then
         -- Tick a checkpoint off when you reach it, or when you are already
@@ -765,6 +774,30 @@ function WF:BuildMapLine()
                 end
             end
             if not pins then
+            -- 0. A gathering loop: the whole line round the zone. The stretch
+            -- ahead of you is gold, so you can see which way it goes; the
+            -- rest is blue.
+            local lg = WF.guide
+            local lw = lg and lg.loop and WF.step and WF.step.t == "farm" and not WF.db.free and WF:LoopData(lg)
+            stats.loop = lw and #lw or 0
+            if lw then
+                local li = WF.loopInfo
+                local at = li and li.key == lg.key and li.at
+                local n = #lw
+                for i = 1, n do
+                    local a, b = lw[i], lw[i % n + 1]
+                    local x1, y1 = toOpen(lw.map, a.x / 100, a.y / 100)
+                    local x2, y2 = toOpen(lw.map, b.x / 100, b.y / 100)
+                    if x1 and x2 then
+                        local ahead = at and ((a.s - at) % lw.total < 500 or (at - a.s) % lw.total < a.len)
+                        if ahead then
+                            seg(x1, y1, x2, y2, 1, 0.82, 0, 0.95, thick)
+                        else
+                            seg(x1, y1, x2, y2, 0.45, 0.8, 1, 0.8, thick * 0.8)
+                        end
+                    end
+                end
+            end
             -- 1. The leg you are on: you, any checkpoints, the target.
             local pp = C_Map.GetPlayerMapPosition(open, "player")
             local route = WF:Route()
@@ -788,7 +821,7 @@ function WF:BuildMapLine()
                 local reach = (26 / cs) ^ 2 -- markers closer than 26 screen pixels merge
                 for i = idx, #g.steps do
                     local st = g.steps[i]
-                    if st.zone and st.x and WF:StepVisible(st) and (i == idx or not WF:IsDone(g, i)) then
+                    if st.zone and st.x and st.t ~= "farm" and WF:StepVisible(st) and (i == idx or not WF:IsDone(g, i)) then
                         local stepMap = WF:ZoneID(st.zone)
                         if stepMap then
                             -- Several steps at one NPC count as a single stop.

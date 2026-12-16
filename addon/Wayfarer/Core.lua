@@ -23,7 +23,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.33.0"
+WF.version = "0.34.0"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))
@@ -1004,10 +1004,12 @@ function WF:PinChapter(k)
     if k then
         local g = self.chapters and self.chapters[1]
         if g and g.pinned and g.loop then
-            self:LoopStart(g)
+            -- Chosen again after you stopped it with Skip: on again.
+            for i = 1, #g.steps do self.manual[g.key .. ":" .. i] = nil end
+            self.loopSeg = nil
             self:Refresh()
             if self.UpdateText then self:UpdateText() end
-            self:Print("You are on " .. (g.title or k) .. ". It goes round and round: /wf farm off (or Automatic in the chapter picker) to stop.")
+            self:Print("You are on " .. (g.title or k) .. ". Follow the line on your minimap and map; it goes round and round. /wf farm off (or Automatic in the chapter picker) stops it.")
         elseif g and g.pinned then
             self:Print("You are on " .. (g.title or k) .. ". The automatic route picks up again when it is finished.")
         end
@@ -1643,24 +1645,6 @@ function WF:Refresh()
     self.stepIndex, self.step = nil, nil
     self.skippedQ = {}
     local chapters = self.chapters or {}
-    -- A gathering loop you chose never runs out: past its last waypoint it
-    -- starts again at the first.
-    local loop = chapters[1]
-    if loop and loop.pinned and loop.loop and not self.db.free then
-        local all = #loop.steps > 0
-        for i = 1, #loop.steps do
-            if not self.manual[key(loop, i)] then all = false break end
-        end
-        if all then
-            for i = 1, #loop.steps do self.manual[key(loop, i)] = nil end
-        end
-        -- Chosen from somewhere else: start at the spot nearest you once
-        -- you get there.
-        if self.char.loopFrom == loop.key and GetRealZoneText and GetRealZoneText() == loop.steps[1].zone then
-            self.char.loopFrom = nil
-            self:LoopStart(loop)
-        end
-    end
     if not self.db.free then
         local function find(order)
             self.stepIndex, self.step = nil, nil
@@ -2057,25 +2041,106 @@ local function stepWorld(self, st)
     return self:ToWorld(map, st.x / 100, st.y / 100)
 end
 
--- A gathering loop starts at its waypoint nearest you (on your continent);
--- the ones before it count as done until the loop comes round again.
-function WF:LoopStart(g)
-    if not (g and g.loop) then return end
-    local pc, pn, pw = self:PlayerWorld()
-    local here = GetRealZoneText and GetRealZoneText() == (g.steps[1] and g.steps[1].zone)
-    self.char.loopFrom = (not here) and g.key or nil
-    local best, bestD
-    for i, st in ipairs(g.steps) do
-        local c, n, w = stepWorld(self, st)
-        if c and pc and c == pc then
-            local d = (n - pn) ^ 2 + (w - pw) ^ 2
-            if not bestD or d < bestD then best, bestD = i, d end
+-- Gathering loops (Guides/Farm.lua): one closed line round a zone, the way
+-- Zygor's gathering routes work. You follow the line; the arrow aims a
+-- little way ahead of where you are on it, so there is no spot to reach and
+-- nothing to tick off. g.path = { x1, y1, x2, y2, ... } in map percent.
+local LOOP_LEAD = 45 -- yards ahead along the line that the arrow aims at
+
+function WF:LoopData(g)
+    if not (g and g.loop and g.path) then return nil end
+    if g.loopW then return g.loopW end
+    local s = g.steps[1]
+    local map = s and s.zone and self:ZoneID(s.zone)
+    local p = g.path
+    if not map or #p < 6 then return nil end
+    local w = { map = map }
+    for i = 1, #p - 1, 2 do
+        local c, n, west = self:ToWorld(map, p[i] / 100, p[i + 1] / 100)
+        if not c then return nil end
+        w.c = c
+        w[#w + 1] = { n, west, x = p[i], y = p[i + 1] }
+    end
+    local total = 0
+    for i = 1, #w do
+        local a, b = w[i], w[i % #w + 1]
+        a.len = math.sqrt((b[1] - a[1]) ^ 2 + (b[2] - a[2]) ^ 2)
+        a.s = total
+        total = total + a.len
+    end
+    w.total = total
+    g.loopW = w
+    return w
+end
+
+local function loopProject(w, i, pn, pw)
+    local a, b = w[i], w[i % #w + 1]
+    local dn, dw = b[1] - a[1], b[2] - a[2]
+    local len2 = dn * dn + dw * dw
+    local t = len2 > 0 and ((pn - a[1]) * dn + (pw - a[2]) * dw) / len2 or 0
+    if t < 0 then t = 0 elseif t > 1 then t = 1 end
+    return t, math.sqrt((a[1] + dn * t - pn) ^ 2 + (a[2] + dw * t - pw) ^ 2)
+end
+
+-- Where you are on the loop and where the arrow should aim: map, x, y (0-1)
+-- of the point LOOP_LEAD yards ahead of you along the line. Nil when you are
+-- not on the loop's continent (then the step's own spot is the goal).
+function WF:LoopTrack(g)
+    local w = self:LoopData(g)
+    if not w then return nil end
+    local pc, pn, pw = self:PlayerWorldFor(w.c)
+    if not pc or pc ~= w.c then return nil end
+    local n = #w
+    local bi, bt, bd
+    -- Carry on from the stretch you were on, so a nearby stretch of the
+    -- loop (or a crossing) does not make you jump while you mine a vein a
+    -- little off the line.
+    local last = self.loopSeg and self.loopSeg.key == g.key and self.loopSeg.i
+    if last then
+        for k = -2, 6 do
+            local i = (last - 1 + k) % n + 1
+            local t, d = loopProject(w, i, pn, pw)
+            if not bd or d < bd then bi, bt, bd = i, t, d end
         end
     end
-    best = best or 1
-    for i = 1, #g.steps do
-        self.manual[key(g, i)] = (i < best) or nil
+    if not bd or bd > 120 then
+        for i = 1, n do
+            local t, d = loopProject(w, i, pn, pw)
+            if not bd or d < bd then bi, bt, bd = i, t, d end
+        end
     end
+    local at = w[bi].s + bt * w[bi].len
+    self.loopSeg = { key = g.key, i = bi }
+    self.loopInfo = { key = g.key, off = bd, at = at, frac = w.total > 0 and at / w.total or 0 }
+    -- walk LOOP_LEAD yards on along the line
+    local i, along, guard = bi, bt * w[bi].len + LOOP_LEAD, 0
+    while along > w[i].len and guard < n do
+        along = along - w[i].len
+        i = i % n + 1
+        guard = guard + 1
+    end
+    local a, b = w[i], w[i % n + 1]
+    local f = a.len > 0 and math.min(along / a.len, 1) or 0
+    return w.map, (a.x + (b.x - a.x) * f) / 100, (a.y + (b.y - a.y) * f) / 100
+end
+
+-- The loop as minimap dots every few yards, in world yards, each with how
+-- far along the loop it is (s).
+function WF:LoopDots(g)
+    local w = self:LoopData(g)
+    if not w then return nil end
+    if g.loopDots then return g.loopDots end
+    local dots = { loop = true, i = 1, total = w.total, key = g.key }
+    for k = 1, #w do
+        local a, b = w[k], w[k % #w + 1]
+        local steps = math.max(1, math.floor(a.len / 6))
+        for j = 0, steps - 1 do
+            local f = j / steps
+            dots[#dots + 1] = { a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, s = a.s + a.len * f }
+        end
+    end
+    g.loopDots = dots
+    return dots
 end
 
 -- Gathering loops by short name (/wf farm hyjal).
@@ -2244,6 +2309,14 @@ function WF:Route()
         -- part of the quest is done but not all of it, the game's own marker
         -- for what is left beats the one fixed spot the step was written with.
         local fixed = map and s.x
+        -- A gathering loop: on its continent, aim along the line.
+        if s.t == "farm" and self.guide and self.guide.loop then
+            local m, x, y = self:LoopTrack(self.guide)
+            if m then
+                final = { m, x, y, loop = true }
+                fixed = false
+            end
+        end
         if fixed and self:Leftover(s) then
             local m, x, y = self:QuestPos(self:QID(s))
             if m then

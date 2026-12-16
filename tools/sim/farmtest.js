@@ -104,48 +104,70 @@ local function replan()
   WF:Reevaluate(true)
 end
 
+
 local said = {}
 function WF:Print(m) said[#said + 1] = tostring(m) end
-local PX, PY, PZ = 50, 50, tonumber(ZONES:match("%d+") or "616")
-function WF:PlayerWorld() return PZ, PX * 10, PY * 10 end
-function WF:ToWorld(map, x, y) return map, x * 1000, y * 1000 end
+local PZ = tonumber(ZONES:match("%d+") or "616")
+local SX, SY = ({ [616] = 34.5, [618] = 71, [139] = 40.3 })[PZ] or 10, ({ [616] = 23, [618] = 47.3, [139] = 26.9 })[PZ] or 10
+local PN, PW = 50 * SX, 50 * SY
+-- world yards: 10 per map percent on both axes
+function WF:PlayerWorld() return PZ, PN, PW end
+function WF:PlayerWorldFor(c) return PZ, PN, PW end
+function WF:ToWorld(map, x, y) return map, x * 100 * SX, y * 100 * SY end
 function GetRealZoneText() return "Area" .. PZ end
+local clock = 1000
+function GetTime() clock = clock + 1 return clock end
 replan()
 local function has(prefix) for _, g in ipairs(WF.chapters) do if g.key:match(prefix) then return true end end return false end
-out("level " .. level .. ": farm loop in route without choosing: " .. tostring(has("^FARM")) .. "; step: " .. tostring(WF.step and WF.step.text) .. "\\n")
+out("level " .. level .. ": farm loop in route without choosing: " .. tostring(has("^FARM")) .. "\\n")
 local slash = SlashCmdList.WAYFARER
 said = {} ; slash("farm") ; out("/wf farm -> " .. tostring(said[1]) .. "\\n")
--- stand at POS and choose the loop
-if POS ~= "" then local a, b = POS:match("([%d.]+),([%d.]+)") PX, PY = tonumber(a), tonumber(b) end
+if POS ~= "" then local a, b = POS:match("([%d.]+),([%d.]+)") PN, PW = tonumber(a) * SX, tonumber(b) * SY end
 if os.getenv("FAR") then
-  local keep = PZ ; PZ = 1537
+  PZ = 1537
   said = {} ; slash("farm " .. PIN)
-  out("chosen in Ironforge -> step " .. tostring(WF.stepIndex) .. " " .. tostring(WF.step and WF.step.text) .. "\\n")
-  PZ = keep ; WF:Refresh()
-  out("arrived in the zone at " .. PX .. "," .. PY .. " -> step " .. tostring(WF.stepIndex) .. " " .. tostring(WF.step and WF.step.text) .. "\\n")
+  local r = WF:Route()
+  out("chosen in Ironforge -> step " .. tostring(WF.step and WF.step.t) .. ", goal " .. tostring(r and r[#r][2]) .. "," .. tostring(r and r[#r][3]) .. " loop=" .. tostring(r and r[#r].loop) .. "\\n")
+  PZ = tonumber(ZONES:match("%d+"))
+  r = WF:Route()
+  out("in the zone -> goal loop=" .. tostring(r and r[#r].loop) .. "\\n")
 else
-said = {} ; slash("farm " .. (PIN ~= "" and PIN or "hyjal"))
+  said = {} ; slash("farm " .. PIN)
 end
 local g = WF.guide
-out("/wf farm " .. PIN .. " -> [" .. tostring(g and g.key) .. "] step " .. tostring(WF.stepIndex) .. "/" .. tostring(g and #g.steps) .. " " .. tostring(WF.step and WF.step.text) .. " at " .. tostring(WF.step and WF.step.x) .. "," .. tostring(WF.step and WF.step.y) .. "\\n")
+out("/wf farm " .. PIN .. " -> [" .. tostring(g and g.key) .. "] " .. tostring(WF.step and WF.step.t) .. ": " .. tostring(WF.step and WF.step.text) .. "\\n")
 out("  chat: " .. tostring(said[#said]) .. "\\n")
--- nearest waypoint check
-local best, bd
-for i, st in ipairs(g.steps) do local d = (st.x - PX) ^ 2 + (st.y - PY) ^ 2 if not bd or d < bd then best, bd = i, d end end
-out("  nearest waypoint is " .. best .. (best == WF.stepIndex and " (OK)" or " (WRONG)") .. "\\n")
--- walk two full laps, arriving at each waypoint
-local start, seen, laps, n = WF.stepIndex, {}, 0, 0
-while n < #g.steps * 2 + 5 do
-  n = n + 1
-  local s = WF.step
-  if not s or WF.guide ~= g then out("LEFT THE LOOP after " .. n .. " waypoints: " .. tostring(WF.guide and WF.guide.key) .. "\\n") break end
-  PX, PY = s.x, s.y
-  local i0 = WF.stepIndex
-  WF:Near(5)
-  WF:Refresh()
-  if WF.stepIndex and WF.stepIndex < i0 then laps = laps + 1 end
+local w = WF:LoopData(g)
+out(string.format("  line: %d corners, %.0f yd round (real scale)\\n", #w, w.total))
+local r = WF:Route()
+local li = WF.loopInfo
+out(string.format("  standing at %s: %.0f yd off the line, %.0f%% round; arrow aims at %.2f,%.2f\\n", POS, li.off, li.frac * 100, r[1][2] * 100, r[1][3] * 100))
+-- walk the line two laps, 8 yd at a time, swinging 50 yd off it to mine every so often
+local dots = WF:LoopDots(g)
+local laps, back, prevAt, worst = 0, 0, li.at, 0
+local startI = 1
+local bestD
+for i, p in ipairs(dots) do local d = (p[1] - PN) ^ 2 + (p[2] - PW) ^ 2 if not bestD or d < bestD then bestD, startI = d, i end end
+local steps = #dots * 2
+for k = 0, steps do
+  local p = dots[(startI - 1 + k) % #dots + 1]
+  PN, PW = p[1], p[2]
+  if k % 40 == 20 then PN = PN + 50 end -- off to a vein
+  local rr = WF:Route()
+  local i2 = WF.loopInfo
+  local moved = (i2.at - prevAt) % w.total
+  local onLine = k % 40 ~= 20 and k % 40 ~= 21
+  if not onLine then moved = 0 end
+  if moved > w.total / 2 and w.total - moved > 30 then back = back + 1 ; if VERBOSE ~= "" then out(string.format("    back %.0f yd at %d (seg %d)\\n", w.total - moved, k, WF.loopSeg.i)) end end
+  if onLine and i2.at < prevAt - w.total / 2 then laps = laps + 1 end
+  -- the arrow's point must be ahead of you along the line, about 45 yd
+  local _, tn, tw = WF:ToWorld(rr[1][1], rr[1][2], rr[1][3])
+  local dist = math.sqrt((tn - PN) ^ 2 + (tw - PW) ^ 2)
+  if k % 40 ~= 20 and dist > worst then worst = dist end
+  if onLine then prevAt = i2.at end
+  if WF.guide ~= g then out("LEFT THE LOOP at " .. k .. "\\n") break end
 end
-out("  walked " .. n .. " waypoints, wrapped round " .. laps .. " times, now at " .. tostring(WF.stepIndex) .. ", still on loop: " .. tostring(WF.guide == g) .. "\\n")
+out(string.format("  walked 2 laps: wrapped %d times, went backwards %d times while on the line, arrow point at most %.0f yd away, still on loop: %s, step: %s\\n", laps, back, worst, tostring(WF.guide == g), tostring(WF.step and WF.step.t)))
 said = {} ; slash("farm off")
 out("/wf farm off -> [" .. tostring(WF.guide and WF.guide.key) .. "] pin=" .. tostring(WF.char.pin) .. " chat: " .. tostring(said[#said]) .. "\\n")
 said = {} ; slash("farm off") ; out("/wf farm off again -> " .. tostring(said[#said]) .. "\\n")

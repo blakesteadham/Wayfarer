@@ -207,22 +207,39 @@ groups for the amulet bosses and components) and the QuestieDB Forever data
 ## Gathering loops (mining)
 
 `Guides/Farm.lua` is written by `tools/qdb/farm.py` (do not edit it by hand):
-looping mining routes for Mount Hyjal (Heavy Thorium), Winterspring and
-Eastern Plaguelands (Small/Rich Thorium, Truesilver, Mithril, Gold), one
-chapter per faction each.
+one continuous mining line per zone, the way Zygor's gathering routes work
+(Blake did not want an arrow to each node that has to be reached before the
+next one shows). Mount Hyjal (Heavy Thorium), Winterspring and Eastern
+Plaguelands (Small/Rich Thorium, Truesilver, Mithril, Gold); one chapter per
+faction each.
 
-* Vein spawn points come from the QuestieDB Forever data. Veins within 100 yd
-  share a waypoint (the vein nearest the middle of the group); the waypoints
-  are ordered into a closed loop (nearest neighbour, then 2-opt); a lone vein
-  costing more than a 700 yd detour is left out.
+* Vein spawn points come from the QuestieDB Forever data. Veins within 90 yd
+  are grouped (corner = middle of the group); the corners are ordered into a
+  closed loop (nearest neighbour from every start, 2-opt, or-opt, 2-opt; the
+  shortest wins); a lone vein costing more than a 600 yd detour is left out;
+  then corners are removed, biggest saving first, while no vein ends up more
+  than 75 yd from the line (or further than it already was). The generator
+  prints how many veins are within 75 yd and the furthest.
 * Notes in the tips: Method's Forever mining routes guide (Hyjal skill 275 /
   Heavy Thorium 300, Mourning's Rest disease, Dae'Gun demons), Warcraft Wiki
   Forever mining page. Heavy Thorium smelts only at a Molten Foundry.
-* `pinOnly = true, loop = true, farm = "<name>"`. `/wf farm hyjal|winterspring|epl`
-  (or the chapter picker) turns one on; `/wf farm off` goes back to the route.
-* `WF:LoopStart(g)` marks the waypoints before the one nearest you as done, so
-  the loop starts at your spot. Chosen from outside the zone (`char.loopFrom`),
-  it does this when you arrive. In `WF:Refresh`, a pinned loop whose waypoints
-  are all done is cleared and starts over, so it is never released.
-* Test: `ZONES=616 PIN=hyjal POS=40,60 node farmtest.js Dwarf WARRIOR Alliance 60`
-  (`FAR=1`: chosen in another zone first).
+* Chapter: `pinOnly = true, loop = true, farm = "<name>"`, `path = { x1, y1, ... }`
+  (map percent) and one step `{ t = "farm", az, x, y }` (x, y = first corner,
+  the goal while you are on another continent). The step is never done by
+  itself; Skip on it ends the loop, choosing it again clears that.
+* `/wf farm hyjal|winterspring|epl` (or the chapter picker) turns one on;
+  `/wf farm off` goes back to the route.
+* Engine (Core.lua): `WF:LoopData(g)` (corners in world yards, lengths),
+  `WF:LoopTrack(g)` (nearest point on the line, searched near the stretch you
+  were on first so a nearby stretch does not make you jump; returns the point
+  45 yd further along, which `WF:Route` gives the arrow; sets `WF.loopInfo`
+  {off, at, frac}), `WF:LoopDots(g)` (a dot every 6 yd for the minimap).
+* Drawing: the minimap (Nav.lua) draws the whole line in view, gold for the
+  150 yd ahead of you, blue for the rest; the world map (UI.lua BuildMapLine)
+  draws the whole loop, gold for the 500 yd ahead, and no numbered stop for
+  the farm step. The arrow's text is "lap N%", or "N yd to line" when you are
+  more than 40 yd off it.
+* Tests: `ZONES=616 PIN=hyjal POS=40,60 node farmtest.js Dwarf WARRIOR Alliance 60`
+  (two laps along the line, with detours to veins: never goes backwards while
+  on the line; `FAR=1`: chosen in another zone first) and
+  `node loopuitest.js 616 40,60` (world map lines, minimap dots, arrow text).

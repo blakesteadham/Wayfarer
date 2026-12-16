@@ -423,7 +423,36 @@ function Nav:BuildMinimap()
             local facing = GetCVar("rotateMinimap") == "1" and GetPlayerFacing() or nil
             local sinF, cosF = facing and math.sin(facing) or 0, facing and math.cos(facing) or 1
             local limit = (radius * 0.92) ^ 2
-            for i = path.i or 1, #path do
+            if path.loop then
+                -- A gathering loop: the whole line wherever it is in view, a
+                -- dot every 3 pixels or so. Gold for the stretch ahead of you
+                -- (so you can see which way it goes), blue for the rest.
+                local li = WF.loopInfo
+                local at = li and li.key == path.key and li.at
+                local stride = max(1, math.ceil(3 / (6 * scale)))
+                for i = 1, #path, stride do
+                    local p = path[i]
+                    local dn, dw = p[1] - pn, p[2] - pw
+                    if dn * dn + dw * dw < limit then
+                        local x, y = -dw, dn
+                        if facing then x, y = x * cosF + y * sinF, -x * sinF + y * cosF end
+                        used = used + 1
+                        local d = dot(used)
+                        if at and (p.s - at) % path.total < 150 then
+                            d:SetSize(5, 5)
+                            d:SetVertexColor(1, 0.82, 0, 1)
+                        else
+                            d:SetSize(4, 4)
+                            d:SetVertexColor(0.45, 0.8, 1, 0.9)
+                        end
+                        d:ClearAllPoints()
+                        d:SetPoint("CENTER", Minimap, "CENTER", x * scale, y * scale)
+                        d:Show()
+                        if used >= 400 then break end
+                    end
+                end
+            end
+            for i = path.loop and (#path + 1) or (path.i or 1), #path do
                 local p = path[i]
                 local dn, dw = p[1] - pn, p[2] - pw
                 if dn * dn + dw * dw < limit then
