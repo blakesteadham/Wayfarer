@@ -108,7 +108,7 @@ end
 local said = {}
 function WF:Print(m) said[#said + 1] = tostring(m) end
 local PZ = tonumber(ZONES:match("%d+") or "616")
-local SX, SY = ({ [616] = 34.5, [618] = 71, [139] = 40.3 })[PZ] or 10, ({ [616] = 23, [618] = 47.3, [139] = 26.9 })[PZ] or 10
+local SX, SY = ({ [616] = 34.31, [618] = 71, [139] = 40.3125 })[PZ] or 10, ({ [616] = 24.765, [618] = 47.3333, [139] = 26.875 })[PZ] or 10
 local PN, PW = 50 * SX, 50 * SY
 -- world yards: 10 per map percent on both axes
 function WF:PlayerWorld() return PZ, PN, PW end

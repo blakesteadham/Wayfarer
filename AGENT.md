@@ -213,13 +213,21 @@ next one shows). Mount Hyjal (Heavy Thorium), Winterspring and Eastern
 Plaguelands (Small/Rich Thorium, Truesilver, Mithril, Gold); one chapter per
 faction each.
 
-* Vein spawn points come from the QuestieDB Forever data. Veins within 90 yd
-  are grouped (corner = middle of the group); the corners are ordered into a
-  closed loop (nearest neighbour from every start, 2-opt, or-opt, 2-opt; the
-  shortest wins); a lone vein costing more than a 600 yd detour is left out;
-  then corners are removed, biggest saving first, while no vein ends up more
-  than 75 yd from the line (or further than it already was). The generator
-  prints how many veins are within 75 yd and the furthest.
+* The line keeps to walkable ground (Blake, 2026-12-16: "making the route go
+  around mountains so its actually a walkable path"). No terrain is
+  available, so `farm.py` builds an 8-yard cost grid from evidence: where
+  Blake has walked (`tools/qdb/walked.txt`, extracted from his PC Wayfarer
+  saved data `WayfarerDB.nav`; Hyjal and Winterspring only; Hyjal's world
+  transform from his two Hyjal flight paths, Winterspring's from Everlook's
+  plus the Classic map size), mob patrol paths (QuestieDB waypoints) and every
+  NPC/object spawn in the zone (walkable within 18 yd, dearer the further
+  from any; beyond 160 yd it is taken as outside the zone). Legs between
+  vein groups are cheapest paths on that grid (skimage MCP); the loop order
+  uses those costs; corners are thinned while every vein stays within 75 yd
+  of the walking line; the joined path is straightened only where the
+  straight stretch crosses no worse ground. `--plot out.png` draws the cost
+  map, veins and line. Re-extract walked.txt from newer saved data to
+  improve it (more walking = better lines).
 * Notes in the tips: Method's Forever mining routes guide (Hyjal skill 275 /
   Heavy Thorium 300, Mourning's Rest disease, Dae'Gun demons), Warcraft Wiki
   Forever mining page. Heavy Thorium smelts only at a Molten Foundry.
@@ -234,10 +242,18 @@ faction each.
 * `/wf farm hyjal|winterspring|epl` (or the chapter picker) turns one on;
   `/wf farm off` goes back to the route.
 * Engine (Core.lua): `WF:LoopData(g)` (corners in world yards, lengths),
-  `WF:LoopTrack(g)` (nearest point on the line, searched near the stretch you
-  were on first so a nearby stretch does not make you jump; returns the point
-  45 yd further along, which `WF:Route` gives the arrow; sets `WF.loopInfo`
+  `WF:LoopTrack(g)` (where you are on the line; returns the point 45 yd
+  further along, which `WF:Route` gives the arrow; sets `WF.loopInfo`
   {off, at, frac}), `WF:LoopDots(g)` (a dot every 6 yd for the minimap).
+  Tracking rules (the lines now double back up dead-end valleys, so the way
+  in and out overlap): only stretches from 150 yd behind to 80 yd ahead of
+  your last place are considered; of those (nearly) as close as the closest,
+  the one that moves you on least wins; going back needs a stretch 12 yd
+  closer. Off the line (> 12 yd, mining to the side) your place only moves
+  on, and only while within 40 yd and by at most 60 yd at a time; if you are
+  more than 20 yd from the window but on another part of the line (within
+  12 yd), or more than 120 yd from everything, you are placed there.
+  farmtest.js walks two laps on the line and with side trips: never back.
 * Drawing: the minimap (Nav.lua) draws the whole line in view, gold for the
   150 yd ahead of you, blue for the rest; the world map (UI.lua BuildMapLine)
   draws the whole loop, gold for the 500 yd ahead, and no numbered stop for

@@ -783,18 +783,26 @@ function WF:BuildMapLine()
             if lw then
                 local li = WF.loopInfo
                 local at = li and li.key == lg.key and li.at
+                -- Corners closer than a few pixels on this map are merged, so
+                -- a zone map draws a hundred-odd lines, not hundreds.
                 local n = #lw
-                for i = 1, n do
-                    local a, b = lw[i], lw[i % n + 1]
-                    local x1, y1 = toOpen(lw.map, a.x / 100, a.y / 100)
+                local minGap = (5 / cs) ^ 2
+                local a, x1, y1 = lw[1], toOpen(lw.map, lw[1].x / 100, lw[1].y / 100)
+                for i = 2, n + 1 do
+                    local b = lw[(i - 1) % n + 1]
                     local x2, y2 = toOpen(lw.map, b.x / 100, b.y / 100)
                     if x1 and x2 then
-                        local ahead = at and ((a.s - at) % lw.total < 500 or (at - a.s) % lw.total < a.len)
-                        if ahead then
-                            seg(x1, y1, x2, y2, 1, 0.82, 0, 0.95, thick)
-                        else
-                            seg(x1, y1, x2, y2, 0.45, 0.8, 1, 0.8, thick * 0.8)
+                        if i == n + 1 or ((x2 - x1) * w) ^ 2 + ((y2 - y1) * h) ^ 2 >= minGap then
+                            local ahead = at and ((a.s - at) % lw.total < 500 or (at - a.s) % lw.total < (b.s - a.s) % lw.total)
+                            if ahead then
+                                seg(x1, y1, x2, y2, 1, 0.82, 0, 0.95, thick)
+                            else
+                                seg(x1, y1, x2, y2, 0.45, 0.8, 1, 0.8, thick * 0.8)
+                            end
+                            a, x1, y1 = b, x2, y2
                         end
+                    else
+                        a, x1, y1 = b, x2, y2
                     end
                 end
             end

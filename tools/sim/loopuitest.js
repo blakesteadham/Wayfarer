@@ -78,8 +78,8 @@ WF.manual = {}
 WF.char = { manual = WF.manual }
 function WF:BuildLooseEnds() return {} end
 function WF:ZoneID(name) return name and tonumber((name:gsub("Area", ""))) end
-local SX = ({ [616] = 34.5, [618] = 71, [139] = 40.3 })[ZID]
-local SY = ({ [616] = 23, [618] = 47.3, [139] = 26.9 })[ZID]
+local SX = ({ [616] = 34.31, [618] = 71, [139] = 40.3125 })[ZID]
+local SY = ({ [616] = 24.765, [618] = 47.3333, [139] = 26.875 })[ZID]
 local px, py = POS:match("([%d.]+),([%d.]+)")
 local PN, PW = tonumber(px) * SX, tonumber(py) * SY
 function WF:ToWorld(map, x, y) return 1, x * 100 * SX, y * 100 * SY end

@@ -23,7 +23,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.34.1"
+WF.version = "0.35.0"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))
@@ -2106,22 +2106,79 @@ function WF:LoopTrack(g)
     -- Carry on from the stretch you were on, so a nearby stretch of the
     -- loop (or a crossing) does not make you jump while you mine a vein a
     -- little off the line.
+    -- Only the stretch around where you were counts (up to 80 yd on along
+    -- the line, 150 yd back): stepping off the line to mine a vein must not
+    -- hop you onto another part of the loop that happens to pass nearby,
+    -- and coming back to the line puts you back where you left it.
+    -- Where the line goes up a dead-end valley and comes back the same way,
+    -- the way in and the way out lie on top of each other: of the stretches
+    -- (nearly) as close as the closest, the one that moves you on least is
+    -- taken, so you go to the end and then back; going back along the line
+    -- needs a stretch behind you that is clearly (12 yd) closer.
     local last = self.loopSeg and self.loopSeg.key == g.key and self.loopSeg.i
     if last then
-        for k = -2, 6 do
-            local i = (last - 1 + k) % n + 1
+        local at0 = self.loopSeg.at or w[last].s
+        local total, half = w.total, w.total / 2
+        local fi, ft, fd, fa, ri, rt, rd
+        local function consider(i)
             local t, d = loopProject(w, i, pn, pw)
-            if not bd or d < bd then bi, bt, bd = i, t, d end
+            local adv = (w[i].s + t * w[i].len - at0 + half) % total - half
+            if adv >= -2 then
+                if not fd or d < fd - 3 or (d <= fd + 3 and adv < fa) then fi, ft, fd, fa = i, t, d, adv end
+            elseif not rd or d < rd then
+                ri, rt, rd = i, t, d
+            end
+        end
+        local i, guard = last, 0
+        while guard < n do
+            local ahead = (w[i].s - at0) % total
+            if guard > 0 and ahead > 80 and ahead < total - 30 then break end
+            consider(i)
+            i = i % n + 1
+            guard = guard + 1
+        end
+        i, guard = (last - 2) % n + 1, 0
+        while guard < n do
+            local behind = (at0 - w[i].s - w[i].len) % total
+            if behind > 150 and behind < total - 80 then break end
+            consider(i)
+            i = (i - 2) % n + 1
+            guard = guard + 1
+        end
+        if rd and (not fd or rd < fd - 12) then
+            bi, bt, bd = ri, rt, rd
+        elseif fd then
+            bi, bt, bd = fi, ft, fd
         end
     end
-    if not bd or bd > 120 then
+    -- Well away from the stretch you were on: if you are on the line
+    -- somewhere else (or far from all of it), that is where you are now.
+    local full = false
+    if not bd or bd > 20 then
+        local fi, ft, fd
         for i = 1, n do
             local t, d = loopProject(w, i, pn, pw)
-            if not bd or d < bd then bi, bt, bd = i, t, d end
+            if not fd or d < fd then fi, ft, fd = i, t, d end
+        end
+        if not bd or bd > 120 or (fd <= 12 and fd < bd - 8) then
+            bi, bt, bd, full = fi, ft, fd, true
         end
     end
     local at = w[bi].s + bt * w[bi].len
-    self.loopSeg = { key = g.key, i = bi }
+    -- Off the line, mining a vein to the side, where you are on the loop
+    -- stays put: going back is believed only once you are on the line again
+    -- (within 12 yd), going on only while you are walking alongside it
+    -- (within 40 yd, and no more than 60 yd on at once, so you cannot skip
+    -- the end of a dead-end valley by cutting across). Meanwhile the arrow
+    -- leads on from where you left the line.
+    local anchor = last and self.loopSeg
+    local adv = anchor and (at - anchor.at) % w.total
+    if full or not anchor or bd <= 12 or (bd <= 40 and adv <= 60) then
+        self.loopSeg = { key = g.key, i = bi, at = at }
+    else
+        bi, at = anchor.i, anchor.at
+        bt = w[bi].len > 0 and math.max(0, math.min(1, (at - w[bi].s) % w.total / w[bi].len)) or 0
+    end
     self.loopInfo = { key = g.key, off = bd, at = at, frac = w.total > 0 and at / w.total or 0 }
     -- walk LOOP_LEAD yards on along the line
     local i, along, guard = bi, bt * w[bi].len + LOOP_LEAD, 0
