@@ -123,6 +123,15 @@ out("level " .. level .. ": farm loop in route without choosing: " .. tostring(h
 local slash = SlashCmdList.WAYFARER
 said = {} ; slash("farm") ; out("/wf farm -> " .. tostring(said[1]) .. "\\n")
 if POS ~= "" then local a, b = POS:match("([%d.]+),([%d.]+)") PN, PW = tonumber(a) * SX, tonumber(b) * SY end
+if os.getenv("STALE") then
+  -- ticks left from 0.33, when each waypoint was a step
+  for i = 1, 40 do WF.manual["FARM-mine-" .. PIN .. "-" .. (P_FACTION == "Horde" and "H" or "A") .. ":" .. i] = true end
+end
+if os.getenv("PINNED") then
+  WF.char.pin = "FARM-mine-" .. PIN .. "-" .. (P_FACTION == "Horde" and "H" or "A")
+  said = {} ; replan() ; WF:Refresh()
+  out("logged in already on the loop with old ticks -> [" .. tostring(WF.guide and WF.guide.key) .. "] " .. tostring(WF.step and WF.step.t) .. " chat: " .. tostring(said[#said]) .. "\\n")
+end
 if os.getenv("FAR") then
   PZ = 1537
   said = {} ; slash("farm " .. PIN)
@@ -168,6 +177,8 @@ for k = 0, steps do
   if WF.guide ~= g then out("LEFT THE LOOP at " .. k .. "\\n") break end
 end
 out(string.format("  walked 2 laps: wrapped %d times, went backwards %d times while on the line, arrow point at most %.0f yd away, still on loop: %s, step: %s\\n", laps, back, worst, tostring(WF.guide == g), tostring(WF.step and WF.step.t)))
+said = {} ; WF:Skip() ; WF:Refresh()
+out("pressed Skip -> [" .. tostring(WF.guide and WF.guide.key) .. "] " .. tostring(WF.step and WF.step.t) .. " chat: " .. tostring(said[#said]) .. "\\n")
 said = {} ; slash("farm off")
 out("/wf farm off -> [" .. tostring(WF.guide and WF.guide.key) .. "] pin=" .. tostring(WF.char.pin) .. " chat: " .. tostring(said[#said]) .. "\\n")
 said = {} ; slash("farm off") ; out("/wf farm off again -> " .. tostring(said[#said]) .. "\\n")

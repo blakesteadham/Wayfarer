@@ -23,7 +23,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.34.0"
+WF.version = "0.34.1"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))
@@ -997,6 +997,13 @@ end
 -- Put yourself on a chapter of your choice (nil: back to the automatic route).
 function WF:PinChapter(k)
     if not self.char then return end
+    -- Ticks left on a gathering loop (0.33 ticked each waypoint) mean nothing.
+    if k and k:find("^FARM%-") and self.manual then
+        local pre = k .. ":"
+        for mk in pairs(self.manual) do
+            if type(mk) == "string" and mk:sub(1, #pre) == pre then self.manual[mk] = nil end
+        end
+    end
     self.char.pin = k
     self.char.fwd = nil
     self.view = nil
@@ -1004,8 +1011,6 @@ function WF:PinChapter(k)
     if k then
         local g = self.chapters and self.chapters[1]
         if g and g.pinned and g.loop then
-            -- Chosen again after you stopped it with Skip: on again.
-            for i = 1, #g.steps do self.manual[g.key .. ":" .. i] = nil end
             self.loopSeg = nil
             self:Refresh()
             if self.UpdateText then self:UpdateText() end
@@ -1158,6 +1163,8 @@ end
 
 function WF:IsDone(g, i)
     local step = g.steps[i]
+    -- A gathering loop never finishes: you stop it yourself (/wf farm off).
+    if g.loop and step.t == "farm" then return false end
     if step.cut then return true end -- taken out of the route (Guides/Tuning.lua)
     if self.manual[key(g, i)] then return true end
     -- Quests from your log that the route does not cover are offered only
@@ -1758,7 +1765,7 @@ function WF:Refresh()
     end
     -- A chapter you chose is finished once nothing in it is left: let go of it.
     local first = chapters[1]
-    if first and first.pinned and self.guide ~= first and not self.db.free and not self.unpinning then
+    if first and first.pinned and not first.loop and self.guide ~= first and not self.db.free and not self.unpinning then
         self.unpinning = true
         self.char.pin = nil
         -- Carry on from where the character really is (quest log first,
@@ -2020,6 +2027,10 @@ function WF:Skip()
         return
     end
     self.view = nil
+    if self.guide and self.guide.loop and self.step and self.step.t == "farm" then
+        self:Print("The mining loop goes round as long as you like. To stop it: /wf farm off (or Automatic route in the settings).")
+        return
+    end
     if self.guide and self.stepIndex then
         -- An inn or flight path skipped once stays skipped in every chapter.
         local st = self.step

@@ -225,8 +225,12 @@ faction each.
   Forever mining page. Heavy Thorium smelts only at a Molten Foundry.
 * Chapter: `pinOnly = true, loop = true, farm = "<name>"`, `path = { x1, y1, ... }`
   (map percent) and one step `{ t = "farm", az, x, y }` (x, y = first corner,
-  the goal while you are on another continent). The step is never done by
-  itself; Skip on it ends the loop, choosing it again clears that.
+  the goal while you are on another continent). The loop never finishes:
+  `WF:IsDone` is always false for it (ticks are ignored), Skip only says how
+  to stop it, and the "chapter you chose is finished" release skips loop
+  chapters. (0.34.0 released it at once for anyone with ticks left from
+  0.33.0's waypoint steps: "Mining loop is finished". `WF:PinChapter` now
+  also clears a FARM chapter's ticks.) Test: `STALE=1 PINNED=1` in farmtest.
 * `/wf farm hyjal|winterspring|epl` (or the chapter picker) turns one on;
   `/wf farm off` goes back to the route.
 * Engine (Core.lua): `WF:LoopData(g)` (corners in world yards, lengths),
