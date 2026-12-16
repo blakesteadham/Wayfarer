@@ -23,7 +23,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.32.2"
+WF.version = "0.33.0"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))
@@ -1003,7 +1003,12 @@ function WF:PinChapter(k)
     self:Reevaluate(true)
     if k then
         local g = self.chapters and self.chapters[1]
-        if g and g.pinned then
+        if g and g.pinned and g.loop then
+            self:LoopStart(g)
+            self:Refresh()
+            if self.UpdateText then self:UpdateText() end
+            self:Print("You are on " .. (g.title or k) .. ". It goes round and round: /wf farm off (or Automatic in the chapter picker) to stop.")
+        elseif g and g.pinned then
             self:Print("You are on " .. (g.title or k) .. ". The automatic route picks up again when it is finished.")
         end
     else
@@ -1638,6 +1643,24 @@ function WF:Refresh()
     self.stepIndex, self.step = nil, nil
     self.skippedQ = {}
     local chapters = self.chapters or {}
+    -- A gathering loop you chose never runs out: past its last waypoint it
+    -- starts again at the first.
+    local loop = chapters[1]
+    if loop and loop.pinned and loop.loop and not self.db.free then
+        local all = #loop.steps > 0
+        for i = 1, #loop.steps do
+            if not self.manual[key(loop, i)] then all = false break end
+        end
+        if all then
+            for i = 1, #loop.steps do self.manual[key(loop, i)] = nil end
+        end
+        -- Chosen from somewhere else: start at the spot nearest you once
+        -- you get there.
+        if self.char.loopFrom == loop.key and GetRealZoneText and GetRealZoneText() == loop.steps[1].zone then
+            self.char.loopFrom = nil
+            self:LoopStart(loop)
+        end
+    end
     if not self.db.free then
         local function find(order)
             self.stepIndex, self.step = nil, nil
@@ -2032,6 +2055,36 @@ local function stepWorld(self, st)
     local map = st.zone and st.x and self:ZoneID(st.zone)
     if not map then return nil end
     return self:ToWorld(map, st.x / 100, st.y / 100)
+end
+
+-- A gathering loop starts at its waypoint nearest you (on your continent);
+-- the ones before it count as done until the loop comes round again.
+function WF:LoopStart(g)
+    if not (g and g.loop) then return end
+    local pc, pn, pw = self:PlayerWorld()
+    local here = GetRealZoneText and GetRealZoneText() == (g.steps[1] and g.steps[1].zone)
+    self.char.loopFrom = (not here) and g.key or nil
+    local best, bestD
+    for i, st in ipairs(g.steps) do
+        local c, n, w = stepWorld(self, st)
+        if c and pc and c == pc then
+            local d = (n - pn) ^ 2 + (w - pw) ^ 2
+            if not bestD or d < bestD then best, bestD = i, d end
+        end
+    end
+    best = best or 1
+    for i = 1, #g.steps do
+        self.manual[key(g, i)] = (i < best) or nil
+    end
+end
+
+-- Gathering loops by short name (/wf farm hyjal).
+function WF:FarmList()
+    local out = {}
+    for _, g in ipairs(self.guides or {}) do
+        if g.farm and g.faction == UnitFactionGroup("player") then out[#out + 1] = g end
+    end
+    return out
 end
 
 -- Do you already have the flight path this step is for?
@@ -2636,6 +2689,27 @@ SlashCmdList.WAYFARER = WF.safe(function(msg)
         WF:Print("arrival distance set to " .. yards .. " yd")
         return
     end
+    local farm = msg:match("^farm%s*(.*)$")
+    if farm then
+        local list = WF:FarmList()
+        if farm == "off" or farm == "stop" then
+            local g = WF.chapters and WF.chapters[1]
+            if g and g.pinned and g.loop then WF:PinChapter(nil) else WF:Print("No gathering loop is on.") end
+            return
+        end
+        local pick
+        for _, g in ipairs(list) do
+            if farm ~= "" and (g.farm:find(farm, 1, true) or g.title:lower():find(farm, 1, true)) then pick = g break end
+        end
+        if pick then
+            WF:PinChapter(pick.key)
+        else
+            local names = {}
+            for _, g in ipairs(list) do names[#names + 1] = (g.farm:gsub("^mine%-", "")) end
+            WF:Print("Gathering loops: /wf farm " .. table.concat(names, ", /wf farm ") .. ". /wf farm off stops.")
+        end
+        return
+    end
     if msg == "reeval" or msg == "re" or msg == "reevaluate" then
         WF:Reevaluate()
         return
@@ -2665,7 +2739,7 @@ SlashCmdList.WAYFARER = WF.safe(function(msg)
     elseif msg == "hide" or msg == "show" then
         if WF.frame then WF.frame:SetShown(msg == "show") end
     elseif msg == "help" then
-        WF:Print("/wf opens the settings window. Commands: reeval, debug, mark <note>, arrive <yards>, auto, free, line, mini, path, record, lock, skip, reset, export, clearlog, show, hide")
+        WF:Print("/wf opens the settings window. Commands: farm <hyjal|winterspring|epl|off>, reeval, debug, mark <note>, arrive <yards>, auto, free, line, mini, path, record, lock, skip, reset, export, clearlog, show, hide")
     else
         WF:Print("unknown command. Try /wf")
     end

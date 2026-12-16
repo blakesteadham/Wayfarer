@@ -203,3 +203,26 @@ groups for the amulet bosses and components) and the QuestieDB Forever data
   (Bodley's spot is only the way in).
 * Test: `PIN=T05-A node t05test.js Dwarf WARRIOR Alliance 60 v`
   (`VARIANT=forever` takes the Forever version of each class quest).
+
+## Gathering loops (mining)
+
+`Guides/Farm.lua` is written by `tools/qdb/farm.py` (do not edit it by hand):
+looping mining routes for Mount Hyjal (Heavy Thorium), Winterspring and
+Eastern Plaguelands (Small/Rich Thorium, Truesilver, Mithril, Gold), one
+chapter per faction each.
+
+* Vein spawn points come from the QuestieDB Forever data. Veins within 100 yd
+  share a waypoint (the vein nearest the middle of the group); the waypoints
+  are ordered into a closed loop (nearest neighbour, then 2-opt); a lone vein
+  costing more than a 700 yd detour is left out.
+* Notes in the tips: Method's Forever mining routes guide (Hyjal skill 275 /
+  Heavy Thorium 300, Mourning's Rest disease, Dae'Gun demons), Warcraft Wiki
+  Forever mining page. Heavy Thorium smelts only at a Molten Foundry.
+* `pinOnly = true, loop = true, farm = "<name>"`. `/wf farm hyjal|winterspring|epl`
+  (or the chapter picker) turns one on; `/wf farm off` goes back to the route.
+* `WF:LoopStart(g)` marks the waypoints before the one nearest you as done, so
+  the loop starts at your spot. Chosen from outside the zone (`char.loopFrom`),
+  it does this when you arrive. In `WF:Refresh`, a pinned loop whose waypoints
+  are all done is cleared and starts over, so it is never released.
+* Test: `ZONES=616 PIN=hyjal POS=40,60 node farmtest.js Dwarf WARRIOR Alliance 60`
+  (`FAR=1`: chosen in another zone first).
