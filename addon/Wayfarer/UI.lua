@@ -41,7 +41,7 @@ local function drawBall(holder, r, g, b, bounce)
     holder.bounce = bounce
 end
 
-local verbs = { accept = "Accept", turnin = "Turn in", ["do"] = "Quest", ["goto"] = "Travel", note = "Note", level = "Level", farm = "Farm",
+local verbs = { accept = "Accept", turnin = "Turn in", ["do"] = "Quest", ["goto"] = "Travel", note = "Note", level = "Level", farm = "Farm", skill = "Skill", learn = "Learn",
     fp = "Flight path", home = "Inn" }
 
 function WF:UpdateText()

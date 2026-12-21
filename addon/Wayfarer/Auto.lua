@@ -188,7 +188,12 @@ f:SetScript("OnEvent", WF.safe(function(_, event, ...)
             if not toldElite[id] then
                 toldElite[id] = true
                 local title = try(C_QuestLog.GetTitleForQuestID, id) or (GetTitleText and GetTitleText()) or "This quest"
-                WF:Print(tostring(title) .. " comes in a version for each spec, so it was not accepted for you. Read the reward and accept the one you want.")
+                local why = WF.choose[id]
+                if type(why) == "string" then
+                    WF:Print(tostring(title) .. " " .. why)
+                else
+                    WF:Print(tostring(title) .. " comes in a version for each spec, so it was not accepted for you. Read the reward and accept the one you want.")
+                end
             end
         elseif WF.leave and WF.leave[id] then
             -- Left out of the route on purpose: the window stays open.

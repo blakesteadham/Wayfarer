@@ -263,3 +263,37 @@ faction each.
   (two laps along the line, with detours to veins: never goes backwards while
   on the line; `FAR=1`: chosen in another zone first) and
   `node loopuitest.js 616 40,60` (world map lines, minimap dots, arrow text).
+
+## Profession quest chapters
+
+`Guides/Professions.lua` is written by `tools/qdb/profs.py` (do not edit it by
+hand): pin-only chapters per faction for the specialization and skill-cap
+quest chains (Blake, 2026-12-21, while doing The Way of the Weaponsmith):
+Blacksmithing (Weaponsmith, Armorsmith, the Mithril Order, Master Axe-,
+Hammer- and Swordsmith), Engineering (Gnome, Goblin), Leatherworking
+(Dragonscale, Elemental, Tribal with the Wild Leather chain), First Aid
+(Triage), Fishing (Nat Pagle), Cooking (Clamlette Surprise).
+
+* Quest IDs (with Forever's copies, e.g. 82662 for The Way of the Weaponsmith),
+  givers, hand-ins, objectives and prerequisites from the QuestieDB Forever
+  data; NPC positions from their spawns (looked up by name). Hand-written
+  steps (choosing a specialization at Myolor Sunderfury / Krathok Moltenfist,
+  plan vendors, fishing spots, summoning the Crimson Hammersmith and Black
+  Guard Swordsmith) cite their sources in comments in profs.py.
+* Chapter fields: `prof`, `profSkill` (skill line), `profWord` (for /wf prof),
+  `questName` (for messages). Step kinds: `skill` (done at `rank`), `learn`
+  (done when `recipe` (a name or list) is known, or the quest in `forq` is
+  ready / in / has the `objText` objective done). `untilq` on any step: done
+  once one of those quests is in the log or handed in.
+* Known recipes: noted from "You have learned how to create a new item"
+  (ERR_LEARN_RECIPE_S) and from the profession window (TRADE_SKILL_SHOW);
+  stored per character (`char.recipes`). Skill ranks: GetProfessions /
+  GetProfessionInfo, with GetSkillLineInfo as a fallback.
+* `/wf prof` lists the chapters for your professions, `/wf prof <word>` pins
+  one, `/wf prof off` goes back. With one of the quests in your log and the
+  chapter not on, chat says once a session that it is there (WF:ProfHint).
+* Specialization quests are in `WF:AddChoose(ids, why)`: the automation never
+  accepts them; you do.
+* Test: `SKILLS=164:182 QID=82662 HINT=1 node proftest.js Dwarf WARRIOR Alliance 60`
+  (the weaponsmith chain step by step), `WALK=1 node proftest.js Orc WARRIOR Horde 60`
+  (every chapter walked to its end).

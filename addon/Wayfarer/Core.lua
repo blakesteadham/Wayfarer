@@ -23,7 +23,7 @@ local defaults = {
     log = {},         -- recorder output
 }
 
-WF.version = "0.35.0"
+WF.version = "0.36.0"
 
 function WF:Print(msg)
     print("|cff66ccffWayfarer:|r " .. tostring(msg))
@@ -1059,9 +1059,9 @@ end
 -- Quests that come in versions you choose between (a Tier 0.5 piece for
 -- each spec): the route sends you there, but the automation never accepts
 -- one for you, so you take the version you want.
-function WF:AddChoose(ids)
+function WF:AddChoose(ids, why)
     self.choose = self.choose or {}
-    for _, id in ipairs(ids) do self.choose[id] = true end
+    for _, id in ipairs(ids) do self.choose[id] = why or true end
 end
 
 local eliteTag = {}
@@ -1167,6 +1167,27 @@ function WF:IsDone(g, i)
     if g.loop and step.t == "farm" then return false end
     if step.cut then return true end -- taken out of the route (Guides/Tuning.lua)
     if self.manual[key(g, i)] then return true end
+    -- Profession chapters: a step that matters only until you hold or have
+    -- handed in one of these quests (raising the skill for it, choosing a
+    -- specialization at the trainer).
+    if step.untilq then
+        for _, id in ipairs(step.untilq) do
+            if inLog(id) or turnedIn(id) then return true end
+        end
+    end
+    if step.t == "skill" then
+        return (self:SkillRank(step.skill) or 0) >= (step.rank or 1)
+    end
+    if step.t == "learn" then
+        -- Done once you know the recipe(s), or once the quest they are for no
+        -- longer needs them (you have the items some other way, or it is in).
+        if self:KnowsRecipes(step.recipe) then return true end
+        for _, id in ipairs(step.forq or {}) do
+            if turnedIn(id) or (inLog(id) and ready(id)) then return true end
+            if step.objText and inLog(id) and self:ObjectiveDone(id, step) then return true end
+        end
+        return false
+    end
     -- Quests from your log that the route does not cover are offered only
     -- where you stand. They never send you to another zone, let alone
     -- across the sea (Blake: flown from Tanaris to Theramore for the boat to
@@ -1797,7 +1818,7 @@ function WF:Refresh()
             end
         end
         self.unpinning = nil
-        local name = (first.title or "That chapter"):gsub(":.*$", "")
+        local name = first.questName or (first.title or "That chapter"):gsub(":.*$", "")
         self:Print(name .. " is finished: nothing is left in it for this character. Next: "
             .. ((self.guide and self.guide ~= first and self.guide.title) or "the automatic route") .. ".")
         return
@@ -2209,6 +2230,135 @@ function WF:LoopDots(g)
     end
     g.loopDots = dots
     return dots
+end
+
+---------------------------------------------------------------------------
+-- Profession quests (Guides/Professions.lua): chapters you choose
+-- (/wf prof, or the chapter picker), with two kinds of step of their own:
+-- reach a skill rank ("skill"), and learn a recipe ("learn"). Your skills
+-- come from the game; the recipes you know are noted when you learn one and
+-- whenever you open the profession window.
+---------------------------------------------------------------------------
+local PROF_NAME = { [164] = "Blacksmithing", [165] = "Leatherworking", [202] = "Engineering", [171] = "Alchemy",
+    [197] = "Tailoring", [333] = "Enchanting", [185] = "Cooking", [129] = "First Aid", [356] = "Fishing",
+    [186] = "Mining", [182] = "Herbalism", [393] = "Skinning" }
+WF.PROF_NAME = PROF_NAME
+
+-- { [skill line] = rank } for everything this character has trained.
+function WF:SkillRanks()
+    local now = GetTime and GetTime() or 0
+    local c = self.skillCache
+    if c and now - c.t < 3 then return c.r end
+    local r = {}
+    if GetProfessions and GetProfessionInfo then
+        for _, idx in pairs({ try(GetProfessions) }) do
+            if idx then
+                local name, _, rank, _, _, _, line = try(GetProfessionInfo, idx)
+                if line then r[line] = rank or 0 end
+                for id, n in pairs(PROF_NAME) do
+                    if n == name and not r[id] then r[id] = rank or 0 end
+                end
+            end
+        end
+    end
+    if GetNumSkillLines and GetSkillLineInfo then
+        for i = 1, (try(GetNumSkillLines) or 0) do
+            local name, header, _, rank = try(GetSkillLineInfo, i)
+            if name and not header then
+                for id, n in pairs(PROF_NAME) do
+                    if n == name and not r[id] then r[id] = rank or 0 end
+                end
+            end
+        end
+    end
+    self.skillCache = { t = now, r = r }
+    return r
+end
+
+function WF:SkillRank(id)
+    return id and self:SkillRanks()[id]
+end
+
+-- Recipes this character knows, by name (lower case).
+function WF:NoteRecipe(name)
+    if not (name and self.char) then return end
+    self.char.recipes = self.char.recipes or {}
+    self.char.recipes[name:lower()] = true
+end
+
+function WF:KnowsRecipes(want)
+    if not want then return false end
+    local known = self.char and self.char.recipes or {}
+    if type(want) == "string" then return known[want:lower()] or false end
+    for _, n in ipairs(want) do
+        if not known[n:lower()] then return false end
+    end
+    return #want > 0
+end
+
+-- Read every recipe in the open profession window.
+function WF:ReadRecipes()
+    if C_TradeSkillUI and C_TradeSkillUI.GetAllRecipeIDs and C_TradeSkillUI.GetRecipeInfo then
+        for _, id in ipairs(try(C_TradeSkillUI.GetAllRecipeIDs) or {}) do
+            local info = try(C_TradeSkillUI.GetRecipeInfo, id)
+            if type(info) == "table" and info.name and info.learned ~= false then self:NoteRecipe(info.name) end
+        end
+    end
+    if GetNumTradeSkills and GetTradeSkillInfo then
+        for i = 1, (try(GetNumTradeSkills) or 0) do
+            local name, kind = try(GetTradeSkillInfo, i)
+            if name and kind ~= "header" then self:NoteRecipe(name) end
+        end
+    end
+end
+
+-- "You have learned how to create a new item: X."
+function WF:RecipeMessage(msg)
+    local pat = ERR_LEARN_RECIPE_S
+    if not (msg and pat) then return end
+    pat = "^" .. pat:gsub("([%(%)%.%-%+%*%?%[%]%^%$])", "%%%1"):gsub("%%s", "(.+)") .. "$"
+    local name = msg:match(pat)
+    if name then
+        self:NoteRecipe(name)
+        if self.Refresh then self:Refresh() end
+        if self.UpdateText then self:UpdateText() end
+    end
+end
+
+-- Profession chapters for your faction, with whether you have the profession.
+function WF:ProfList()
+    local out, ranks = {}, self:SkillRanks()
+    for _, g in ipairs(self.guides or {}) do
+        if g.prof and g.faction == UnitFactionGroup("player") then
+            out[#out + 1] = { g = g, have = ranks[g.profSkill] ~= nil }
+        end
+    end
+    return out
+end
+
+-- A quest in your log that one of these chapters covers, while you are not
+-- on it: say once a session that the chapter is there.
+function WF:ProfHint(onlyID)
+    if not self.char then return end
+    self.profHinted = self.profHinted or {}
+    local cur = self.chapters and self.chapters[1]
+    for _, e in ipairs(self:ProfList()) do
+        local g = e.g
+        if not self.profHinted[g.key] and not (cur == g and g.pinned) then
+            for _, st in ipairs(g.steps) do
+                local ids = st.qs or (st.q and { st.q }) or {}
+                for _, id in ipairs(ids) do
+                    if (not onlyID or onlyID == id) and inLog(id) then
+                        self.profHinted[g.key] = true
+                        self:Print("There is a step-by-step chapter for " .. (g.questName or g.title) ..
+                            ": type /wf prof " .. g.profWord .. " (or pick it in the chapter picker).")
+                        break
+                    end
+                end
+                if self.profHinted[g.key] then break end
+            end
+        end
+    end
 end
 
 -- Gathering loops by short name (/wf farm hyjal).
@@ -2727,6 +2877,11 @@ pcall(ev.RegisterEvent, ev, "ADDON_ACTION_FORBIDDEN")
 pcall(ev.RegisterEvent, ev, "HEARTHSTONE_BOUND")
 pcall(ev.RegisterEvent, ev, "UI_INFO_MESSAGE")
 pcall(ev.RegisterEvent, ev, "UPDATE_FACTION")
+pcall(ev.RegisterEvent, ev, "TRADE_SKILL_SHOW")
+pcall(ev.RegisterEvent, ev, "TRADE_SKILL_UPDATE")
+pcall(ev.RegisterEvent, ev, "TRADE_SKILL_LIST_UPDATE")
+pcall(ev.RegisterEvent, ev, "CHAT_MSG_SYSTEM")
+pcall(ev.RegisterEvent, ev, "SKILL_LINES_CHANGED")
 
 ev:SetScript("OnEvent", WF.safe(function(_, event, ...)
     if event == "ADDON_LOADED" then
@@ -2751,7 +2906,12 @@ ev:SetScript("OnEvent", WF.safe(function(_, event, ...)
         return
     end
     if not WF.db then return end
-    if event == "QUEST_ACCEPTED" then WF.safe(WF.SettleByQuest)(WF, ...) end
+    if event == "QUEST_ACCEPTED" then
+        WF.safe(WF.SettleByQuest)(WF, ...)
+        local a, b = ...
+        local id = b or a
+        C_Timer.After(1, function() WF.safe(WF.ProfHint)(WF, id) end)
+    end
     if event == "PLAYER_LOGOUT" then
         -- Leaving or reloading: keep a picture of the character (level,
         -- place, quest log, finished quests) so a routing problem can be
@@ -2766,6 +2926,7 @@ ev:SetScript("OnEvent", WF.safe(function(_, event, ...)
         C_Timer.After(3, function() WF.safe(WF.Reevaluate)(WF, true) end)
         C_Timer.After(8, function() WF.safe(WF.EliteNotice)(WF) end)
         C_Timer.After(5, function() WF.safe(WF.StandingCheck)(WF) end)
+        C_Timer.After(12, function() WF.safe(WF.ProfHint)(WF) end)
         if WF.BuildUI then WF:BuildUI() end
         if not WF.guide and not WF.greeted then
             WF.greeted = true
@@ -2795,6 +2956,17 @@ ev:SetScript("OnEvent", WF.safe(function(_, event, ...)
         return
     end
     if event == "UPDATE_FACTION" then WF.safe(WF.StandingCheck)(WF) return end
+    if event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_UPDATE" or event == "TRADE_SKILL_LIST_UPDATE" then
+        WF.safe(WF.ReadRecipes)(WF)
+        queueRefresh()
+        return
+    end
+    if event == "CHAT_MSG_SYSTEM" then WF.safe(WF.RecipeMessage)(WF, (...)) return end
+    if event == "SKILL_LINES_CHANGED" then
+        WF.skillCache = nil
+        queueRefresh()
+        return
+    end
     if event == "HEARTHSTONE_BOUND" then WF:MarkService("inn", 60) return end
     if event == "UI_INFO_MESSAGE" then
         local _, msg = ...
@@ -2828,6 +3000,45 @@ SlashCmdList.WAYFARER = WF.safe(function(msg)
         WF.db.arrive = yards
         WF.db.arriveSet = true
         WF:Print("arrival distance set to " .. yards .. " yd")
+        return
+    end
+    local prof = msg:match("^prof%s*(.*)$")
+    if prof then
+        if prof == "off" or prof == "stop" then
+            local g = WF.chapters and WF.chapters[1]
+            if g and g.pinned and g.prof then WF:PinChapter(nil) else WF:Print("No profession chapter is on.") end
+            return
+        end
+        local list = WF:ProfList()
+        if prof ~= "" and prof ~= "all" then
+            local pick
+            for _, e in ipairs(list) do
+                local g = e.g
+                if g.profWord == prof then pick = g break end
+            end
+            if not pick then
+                for _, e in ipairs(list) do
+                    local g = e.g
+                    if g.profWord:find(prof, 1, true) or g.title:lower():find(prof, 1, true) or g.prof:lower():find(prof, 1, true) then
+                        pick = g
+                        break
+                    end
+                end
+            end
+            if pick then WF:PinChapter(pick.key) return end
+            WF:Print("No profession chapter matches \"" .. prof .. "\".")
+        end
+        -- The list: yours first.
+        local mine, other = {}, {}
+        for _, e in ipairs(list) do
+            local t = e.have and mine or other
+            t[#t + 1] = "/wf prof " .. e.g.profWord .. "  (" .. e.g.title .. ")"
+        end
+        WF:Print("Profession quest chapters" .. (#mine > 0 and " for your professions:" or ":"))
+        for _, line in ipairs(#mine > 0 and mine or other) do WF:Print("  " .. line) end
+        if #mine > 0 and #other > 0 then WF:Print("Others: /wf prof all") end
+        if prof == "all" then for _, line in ipairs(other) do WF:Print("  " .. line) end end
+        WF:Print("/wf prof off goes back to the route.")
         return
     end
     local farm = msg:match("^farm%s*(.*)$")
@@ -2880,7 +3091,7 @@ SlashCmdList.WAYFARER = WF.safe(function(msg)
     elseif msg == "hide" or msg == "show" then
         if WF.frame then WF.frame:SetShown(msg == "show") end
     elseif msg == "help" then
-        WF:Print("/wf opens the settings window. Commands: farm <hyjal|winterspring|epl|off>, reeval, debug, mark <note>, arrive <yards>, auto, free, line, mini, path, record, lock, skip, reset, export, clearlog, show, hide")
+        WF:Print("/wf opens the settings window. Commands: prof [name|off], farm <hyjal|winterspring|epl|off>, reeval, debug, mark <note>, arrive <yards>, auto, free, line, mini, path, record, lock, skip, reset, export, clearlog, show, hide")
     else
         WF:Print("unknown command. Try /wf")
     end

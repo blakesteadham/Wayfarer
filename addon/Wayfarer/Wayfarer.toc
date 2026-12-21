@@ -2,7 +2,7 @@
 ## Title: Wayfarer
 ## Notes: A natural-pace leveling guide with an arrow, auto quest accept and a minimal map line. Standalone.
 ## Author: Blake
-## Version: 0.35.0
+## Version: 0.36.0
 ## SavedVariables: WayfarerDB
 
 Core.lua
@@ -18,3 +18,4 @@ Guides\Gen_Horde.lua
 Guides\Tuning.lua
 Guides\Tier05.lua
 Guides\Farm.lua
+Guides\Professions.lua
